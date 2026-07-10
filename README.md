@@ -1,10 +1,10 @@
-# 🕐 Scraper de Relojes
+#  Scraper de WebSites
 
-Busca automáticamente relojes estropeados en Wallapop y Vinted.
+Busca automáticamente productos en Wallapop y Vinted.
 
 ---
 
-## ⚡ Instalación (solo la primera vez)
+##  Instalación (solo la primera vez)
 
 **Opción A — Doble clic en Windows:**
 Ejecuta el archivo `instalar.bat` haciendo doble clic.
