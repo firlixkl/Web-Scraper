@@ -23,6 +23,7 @@ python -m playwright install chromium
 
 ```bash
 python run.py
+python api.py
 ```
 
 ---
