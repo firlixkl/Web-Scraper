@@ -1,0 +1,13 @@
+# Bases de datos SQLite
+*.db
+
+# Configuración local
+config.json
+#.json
+
+# Entornos virtuales de Python
+.venv/
+
+# Caché de Python
+__pycache__/
+*.pyc
