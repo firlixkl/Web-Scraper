@@ -5,6 +5,10 @@
 config.json
 *.json
 
+# Configuración Telegram
+.env
+*.env
+
 # Entornos virtuales de Python
 .venv/
 
