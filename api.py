@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).parent))
-from database import inicializar, obtener_anuncios, estadisticas #, alternar_favorito
+from database import inicializar, obtener_anuncios, estadisticas, alternar_favorito
 
 # ──────────────────────────────────────────────────────────────────────────
 # El HTML va definido aquí, ANTES de arrancar el servidor con uvicorn.run().
@@ -575,12 +575,12 @@ HTML = r"""<!DOCTYPE html>
       </select>
     </div>
 
-    <!-- -----------------------------------------------------------------------------------------------------------------------------------------------------
+    <!-- Botos para mostrar solo favoritos -->
     <div class="filter-group">
       <label>Favoritos</label>
       <button class="btn-fav-toggle" id="f-favtoggle" onclick="toggleFiltroFavoritos()">🤍 Solo mis favoritos</button>
     </div>
-    -->
+    
 
     <div class="filter-group">
       <label>Ordenar por</label>
@@ -637,7 +637,7 @@ HTML = r"""<!DOCTYPE html>
 
 <script>
 let todosLosAnuncios = [];
-let filtroFavoritos = false;
+let filtroFavoritos = 0; <!-- false -->
 
 let anuncioModalId = null;
 let fotosActuales = [];
@@ -655,7 +655,7 @@ async function cargar() {
   if (pmin) params.append('precio_min', pmin);
   if (pmax) params.append('precio_max', pmax);
   if (plat) params.append('plataforma', plat);
-  <!--if (filtroFavoritos) params.append('solo_favoritos', 'true');-->
+  if (filtroFavoritos) params.append('favorito', '1'); <!-- true -->
 
   document.getElementById('grid').innerHTML = '<div class="loader"><div class="spinner"></div> Cargando anuncios…</div>';
 
@@ -937,7 +937,7 @@ def api_anuncios(
     precio_min: float = Query(None),
     precio_max: float = Query(None),
     plataforma: str = Query(None),
-    #solo_favoritos: bool = Query(False),
+    favorito: int = Query(None),
     orden: str = Query("precio"),
     limite: int = Query(200),
 ):
@@ -946,7 +946,7 @@ def api_anuncios(
         precio_min=precio_min,
         precio_max=precio_max,
         solo_activos=False,
-        #solo_favoritos=solo_favoritos,
+        favorito=favorito,
         orden=orden,
         limite=limite,
     )
@@ -962,14 +962,23 @@ def api_anuncios(
 def api_stats():
     return JSONResponse(content=estadisticas())
 
-'''
+
 @app.post("/api/favorito/{anuncio_id}")
 def api_toggle_favorito(anuncio_id: int):
-    resultado = alternar_favorito(anuncio_id)
-    if resultado is None:
-        return JSONResponse(content={"error": "Anuncio no encontrado"}, status_code=404)
-    return JSONResponse(content={"id": anuncio_id, "favorito": resultado})
-'''
+    favorito = alternar_favorito(anuncio_id)
+
+    if favorito is None:
+        return JSONResponse(
+            content={"error": "Anuncio no encontrado"},
+            status_code=404
+        )
+
+    return JSONResponse(
+        content={
+            "id": anuncio_id,
+            "favorito": favorito
+        }
+    )
 
 
 

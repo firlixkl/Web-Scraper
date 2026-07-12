@@ -17,6 +17,7 @@ DB_PATH = Path(__file__).parent / "relojes.db"
 def conectar() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row  # permite acceder por nombre de columna
+   
     return conn
 
 
@@ -33,6 +34,7 @@ def inicializar():
                 precio            REAL,
                 fotos             TEXT,      -- JSON string con lista de URLs
                 url               TEXT,
+                favorito          INTEGER NOT NULL DEFAULT 0 CHECK (favorito IN (0,1)),
                 ciudad            TEXT,
                 envio             INTEGER,   -- 1 = sí, 0 = no
                 estado            TEXT,      -- 'activo' o 'vendido'
@@ -105,6 +107,7 @@ def obtener_anuncios(
     precio_max: float = None,
     precio_min: float = None,
     solo_activos: bool = True,
+    favorito: int = None,
     orden: str = "precio",          # 'precio', 'fecha_scrapeado', 'fecha_publicacion'
     limite: int = 200,
 ) -> list[dict]:
@@ -126,6 +129,9 @@ def obtener_anuncios(
     if precio_max is not None:
         condiciones.append("precio <= ?")
         params.append(precio_max)
+    if favorito in (0, 1):
+        condiciones.append("favorito = ?")
+        params.append(favorito)
 
     where = f"WHERE {' AND '.join(condiciones)}" if condiciones else ""
 
@@ -180,3 +186,23 @@ def estadisticas() -> dict:
             "sin_notificar": nuevos,
             "precio_medio": round(precio_medio or 0, 2),
         }
+
+def alternar_favorito(id_anuncio: int) -> bool:
+    with conectar() as conn:
+        anuncio = conn.execute(
+            "SELECT favorito FROM anuncios WHERE id = ?",
+            (id_anuncio,)
+        ).fetchone()
+
+        if anuncio is None:
+            return None
+
+        nuevo_valor = 0 if anuncio["favorito"] else 1
+
+        conn.execute(
+            "UPDATE anuncios SET favorito = ? WHERE id = ?",
+            (nuevo_valor, id_anuncio)
+        )
+        conn.commit()
+
+    return bool(nuevo_valor)
