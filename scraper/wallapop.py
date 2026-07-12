@@ -7,6 +7,7 @@ price = {"amount": N, "currency": "EUR"}
 import json
 import time
 import logging
+import re
 from datetime import datetime
 from typing import Optional
 
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 
 def buscar_wallapop(
     termino: str,
+    excepciones: list[str],
     precio_max: Optional[int] = None,
     solo_con_envio: bool = True,
     latitud: float = 40.4168,
@@ -78,7 +80,7 @@ def buscar_wallapop(
 
     ids_vistos = set()
     for item in items_capturados:
-        anuncio = _parsear_item(item, termino, precio_max, solo_con_envio)
+        anuncio = _parsear_item(item, termino, excepciones, precio_max, solo_con_envio)
         if anuncio and anuncio["id_externo"] not in ids_vistos:
             ids_vistos.add(anuncio["id_externo"])
             resultados.append(anuncio)
@@ -99,7 +101,7 @@ def buscar_wallapop(
     return resultados
 
 
-def _parsear_item(item: dict, termino: str, precio_max, solo_con_envio) -> Optional[dict]:
+def _parsear_item(item: dict, termino: str, excepciones: list[str], precio_max, solo_con_envio) -> Optional[dict]:
     try:
         item_id = str(item.get("id", ""))
         titulo = item.get("title", "Sin título")
@@ -152,17 +154,10 @@ def _parsear_item(item: dict, termino: str, precio_max, solo_con_envio) -> Optio
         if not envio:
             return None
 
-        # Excluir relojes que NO sean de pulsera
-        EXCLUIR = [
-            "pared", "mesa", "sobremesa", "pendulo", "péndulo", "cuco",
-            "cucú", "abuelo", "chimenea", "mantel", "despertador",
-            "carillon", "carillón", "bolsillo", "pie", "Cuadro", "Candelabro", "Rolex", 
-            "Hublot", "calculadora", "estuche", 
-        ]
         texto = (titulo + " " + descripcion).lower()
-        if any(p in texto for p in EXCLUIR):
-            return None
 
+        if any(re.search(rf"\b{re.escape(ex)}\b", texto) for ex in excepciones):
+            return None
 
         slug = item.get("web_slug", item_id)
         url = f"https://es.wallapop.com/item/{slug}"
@@ -203,6 +198,7 @@ def _parsear_item(item: dict, termino: str, precio_max, solo_con_envio) -> Optio
 def ejecutar_busquedas(config: dict) -> list[dict]:
     terminos = config.get("terminos", [])
     marcas = config.get("marcas", [])
+    excepciones = [e.lower() for e in config.get("excepciones", [])]
     precio_max = config.get("precio_max")
     solo_con_envio = config.get("solo_con_envio", True)
     distancia_km = config.get("distancia_km", 60)
@@ -213,7 +209,7 @@ def ejecutar_busquedas(config: dict) -> list[dict]:
     ids_vistos = set()
 
     for termino in terminos:
-        for a in buscar_wallapop(termino, precio_max, solo_con_envio, latitud, longitud, distancia_km):
+        for a in buscar_wallapop(termino, excepciones, precio_max, solo_con_envio, latitud, longitud, distancia_km):
             if a["id_externo"] not in ids_vistos:
                 ids_vistos.add(a["id_externo"])
                 todos.append(a)
@@ -221,7 +217,7 @@ def ejecutar_busquedas(config: dict) -> list[dict]:
 
     for marca in marcas:
         for termino in terminos[:2]:
-            for a in buscar_wallapop(f"{marca} {termino}", precio_max, solo_con_envio, latitud, longitud, distancia_km):
+            for a in buscar_wallapop(f"{marca} {termino}", excepciones, precio_max, solo_con_envio, latitud, longitud, distancia_km):
                 if a["id_externo"] not in ids_vistos:
                     ids_vistos.add(a["id_externo"])
                     todos.append(a)

@@ -35,6 +35,7 @@ def main():
     print(f"\n📋 Configuración cargada:")
     print(f"   Términos: {config.get('terminos', [])}")
     print(f"   Marcas:   {config.get('marcas', [])}")
+    print(f"   Excepciones: {config.get('excepciones', [])}")
     print(f"   Precio máx: {config.get('precio_max', 'sin límite')}€")
     print(f"   Solo con envío: {config.get('solo_con_envio', True)}")
     print(f"   Radio: {config.get('distancia_km', 60)} km desde Madrid\n")
