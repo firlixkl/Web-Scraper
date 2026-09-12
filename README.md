@@ -49,7 +49,7 @@ Edita `config.json` con el Bloc de notas:
 | # | Módulo | Estado |
 |---|--------|--------|
 | 1 | Scraper Wallapop | ✅ Listo |
-| 2 | Base de datos SQLite | 🔜 |
+| 2 | Base de datos SQLite | ✅ Listo |
 | 3 | Scraper Vinted | 🔜 |
 | 4 | Frontend / Dashboard | 🔜 |
 | 5 | Bot Telegram | 🔜 |
