@@ -7,6 +7,7 @@ resuelve ni cambia de identidad.
 """
 
 import os
+import shutil
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -83,9 +84,15 @@ def _guardar_sesion(m: Mercado, contexto) -> None:
     provisional.replace(ruta)
 
 
+def _ruta_chromium(pw) -> str | None:
+    """El que se indique; si no, el de Playwright; y si no está, el del sistema (Kali, Debian)."""
+    if ruta := os.getenv("CHROMIUM_RUTA"):
+        return ruta
+    return None if Path(pw.chromium.executable_path).exists() else shutil.which("chromium")
+
+
 def _lanzar(pw, visible: bool):
-    return pw.chromium.launch(headless=not visible,
-                              executable_path=os.getenv("CHROMIUM_RUTA") or None)
+    return pw.chromium.launch(headless=not visible, executable_path=_ruta_chromium(pw))
 
 
 def iniciar_sesion(m: Mercado, esperar=input) -> Path:

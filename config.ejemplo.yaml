@@ -1,7 +1,8 @@
 # Copia este archivo a config.yaml y ajústalo.
 # Cada mercado se describe en mercados/NOMBRE.yaml. Lo que pongas aquí tiene preferencia.
 
-minutos_entre_rondas: 60
+# Al acabar una ronda se descansa un tiempo al azar entre estos dos, en minutos.
+minutos_entre_rondas: [30, 135]
 
 mercados:
   vinted: &comun
@@ -14,7 +15,8 @@ mercados:
       - reloj automático
       - reloj vintage
       # - https://www.vinted.es/catalog?...
-    minutos_entre: {avisos: 60, busqueda: 360}
+    # Mínimo entre dos lecturas. Los avisos, en cada ronda; las búsquedas, unas 3 o 4 veces al día.
+    minutos_entre: {avisos: 30, busqueda: 360}
     ritmo: {segundos: 20, max_dia: 700, horas_pausa_si_bloqueo: 24}
     fichas_por_ronda: 25
     # Corazones automáticos al día, para recibir avisos. Se dan al visitar la ficha. 0 los apaga.

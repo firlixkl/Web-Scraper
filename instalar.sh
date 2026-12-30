@@ -1,5 +1,5 @@
 #!/bin/bash
-# Instala el ojeador en Debian. Uso: sudo ./instalar.sh
+# Instala el ojeador en Kali Linux o Debian. Uso: sudo ./instalar.sh
 # No activa nada: el servicio se enciende a mano (ver README).
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
@@ -12,9 +12,11 @@ case "$(uname -m)" in
     x86_64|aarch64) ;;
     *) echo "Playwright no funciona en $(uname -m): hace falta un sistema de 64 bits." >&2; exit 1 ;;
 esac
+apt-get update -q || echo "Aviso: apt no ha podido actualizar alguna lista." >&2
+# El Chromium de apt: Playwright no da soporte a Kali.
 apt-get install -y python3 python3-venv chromium
 if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
-    echo "Hace falta Python 3.10 o posterior (Debian 12 o posterior)." >&2
+    echo "Hace falta Python 3.10 o posterior (Kali actualizado o Debian 12)." >&2
     exit 1
 fi
 

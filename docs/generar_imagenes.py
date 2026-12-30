@@ -227,7 +227,7 @@ def esquema() -> str:
       font-size:13px;color:#666;margin-top:18px}}.t i{{display:inline-block;width:18px;height:12px;border-radius:3px;
       border:1.5px solid #257de0;background:#eef5fe;margin-right:7px;vertical-align:-1px}}.t i.p{{border-color:#999;
       background:#fff}}.col{{display:grid;gap:12px}}.col .c{{min-height:0}}</style>
-      <h1>El recorrido de un reloj por el programa</h1><p class="sub">Se repite solo, una vez cada hora</p>
+      <h1>El recorrido de un reloj por el programa</h1><p class="sub">Se repite solo, con descansos al azar de entre media hora y 2 horas y cuarto</p>
       <div class="r"><div class="col">{caja("1. Buscar", "Mira los listados y apunta los relojes nuevos.", "v")}
       {caja("2. Escuchar avisos", "Lee la campana de Vinted: rebajas y ventas.", "v")}</div>{flecha}
       {caja("3. Visitar", "Abre cada anuncio y lee precio, fotos, visitas y favoritos. Le da al corazón en Vinted.", "v")}{flecha}

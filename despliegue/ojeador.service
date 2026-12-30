@@ -9,7 +9,7 @@ WorkingDirectory=@CARPETA@
 ExecStart=@CARPETA@/.venv/bin/python -m ojeador servicio
 Restart=on-failure
 RestartSec=5min
-# Que Nextcloud tenga siempre prioridad.
+# Que lo demás que haga el equipo tenga siempre prioridad.
 Nice=19
 IOSchedulingClass=idle
 CPUQuota=60%

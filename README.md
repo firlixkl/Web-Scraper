@@ -60,39 +60,37 @@ desaparece sin decir "vendido" se guarda como *retirado*, no como venta.
 | Buscar, visitar, leer avisos, dar corazones, guardar y extraer datos | Programado y probado con páginas simuladas |
 | Leer Vinted y Wallapop reales | **Sin comprobar.** Es lo siguiente: el paso 3 de abajo |
 | Panel web y bot de Telegram | Adaptados a la nueva base de datos. El bot no se ha probado con Telegram |
-| Instalación en Windows, en Debian y en el móvil | Escrita, sin probar en equipos reales |
+| Instalación en Kali Linux, Debian, Windows y el móvil | Escrita, sin probar en equipos reales |
 | Preparar los datasets, entrenar el predictor y añadir eBay | Sin empezar |
 
 ## Usarlo paso a paso
 
 Empieza en un **ordenador con pantalla**, porque hay que entrar en tu cuenta. Después se puede pasar al móvil.
 
+Las órdenes son para **Kali Linux**, y valen igual en Debian. Para Windows y otros sistemas hay una
+[nota al final](#en-windows-mac-u-otro-linux).
+
 ### 1. Instalar
 
-1. Instala [Python](https://www.python.org/downloads/) 3.10 o posterior. En Windows, marca la casilla
-   **Add python.exe to PATH**.
-2. Descarga el programa y descomprímelo:
-   [versión en pruebas (ZIP)](https://github.com/firlixkl/Web-Scraper/archive/refs/heads/claude/project-thread-pwy25y.zip).
-   Cuando el [pull request 1](https://github.com/firlixkl/Web-Scraper/pull/1) esté unido, usa la
-   [versión principal (ZIP)](https://github.com/firlixkl/Web-Scraper/archive/refs/heads/main.zip).
-3. **En Windows**, haz doble clic en `instalar.bat`. **En Linux o Mac**, abre una terminal en la carpeta y escribe:
-   ```bash
-   python3 -m venv .venv
-   .venv/bin/pip install -r requirements.txt -r requirements-extra.txt
-   .venv/bin/python -m playwright install chromium
-   cp config.ejemplo.yaml config.yaml
-   ```
+Abre una terminal y escribe:
+
+```bash
+git clone -b claude/project-thread-pwy25y https://github.com/firlixkl/Web-Scraper ojeador
+cd ojeador
+sudo ./instalar.sh
+```
+
+Instala Python y Chromium con `apt`, prepara la carpeta y crea tu `config.yaml`. No enciende nada todavía.
+Cuando el [pull request 1](https://github.com/firlixkl/Web-Scraper/pull/1) esté unido, quita
+`-b claude/project-thread-pwy25y`.
 
 ### 2. Entrar en tu cuenta
 
-Abre una terminal en la carpeta del programa. En Windows: entra en la carpeta, escribe `cmd` en la barra de
-direcciones y pulsa Intro.
+En la misma carpeta, sin `sudo`:
 
-```bat
-.venv\Scripts\python -m ojeador sesion vinted
+```bash
+.venv/bin/python -m ojeador sesion vinted
 ```
-
-> En Linux y Mac, cambia siempre `.venv\Scripts\python` por `.venv/bin/python`.
 
 Se abre un navegador. Entra tú con la **cuenta exclusiva del proyecto**, no con la personal. Cuando estés
 dentro, vuelve a la terminal y pulsa Intro. Haz lo mismo con `sesion wallapop`.
@@ -102,8 +100,8 @@ El programa no ve ni guarda la contraseña, solo la sesión abierta, en la carpe
 
 ### 3. Comprobar qué lee
 
-```bat
-.venv\Scripts\python -m ojeador probar vinted
+```bash
+.venv/bin/python -m ojeador probar vinted
 ```
 
 Lee unas pocas páginas y enseña lo que ha entendido. No guarda anuncios ni da corazones.
@@ -118,21 +116,24 @@ Repite con `probar wallapop`.
 
 ### 4. Ponerlo a trabajar
 
-Abre `config.yaml` con el Bloc de notas, cambia `activo: false` por `activo: true` en el mercado que ya has
+Abre `config.yaml` con un editor de texto, cambia `activo: false` por `activo: true` en el mercado que ya has
 comprobado, guarda y escribe:
 
-```bat
-.venv\Scripts\python -m ojeador servicio
+```bash
+.venv/bin/python -m ojeador servicio
 ```
 
-Hace una ronda cada hora mientras la ventana esté abierta y el equipo encendido. Para pararlo, pulsa Ctrl+C.
-No se pierde nada.
+Hace una ronda, descansa un tiempo **al azar de entre 30 minutos y 2 horas y cuarto**, y repite. En cada descanso
+dice a qué hora será la siguiente. Funciona mientras la ventana esté abierta y el equipo encendido. Para pararlo,
+pulsa Ctrl+C: no se pierde nada.
+
+Para que arranque solo al encender el ordenador, sin ventana: `sudo systemctl enable --now ojeador`.
 
 ### 5. Ver los resultados
 
-```bat
-.venv\Scripts\python -m ojeador estado
-.venv\Scripts\python api.py
+```bash
+.venv/bin/python -m ojeador estado
+.venv/bin/python api.py
 ```
 
 El primero da un resumen. El segundo abre el panel en <http://localhost:8000>. El panel no tiene contraseña,
@@ -141,6 +142,21 @@ así que no lo abras a internet.
 ![Resumen: anuncios activos y vendidos, consultas del día, avisos y porcentaje de datos leídos](docs/imagenes/estado.png)
 
 Si un dato baja de repente al 0 %, seguramente la web ha cambiado y hay que ajustar cómo se lee.
+
+### En Windows, Mac u otro Linux
+
+Instala [Python](https://www.python.org/downloads/) 3.10 o posterior y descarga el
+[programa en ZIP](https://github.com/firlixkl/Web-Scraper/archive/refs/heads/claude/project-thread-pwy25y.zip).
+
+- **Windows:** al instalar Python, marca **Add python.exe to PATH**. Después haz doble clic en `instalar.bat`. En las
+  órdenes, cambia `.venv/bin/python` por `.venv\Scripts\python`.
+- **Mac u otro Linux:** desde la carpeta del programa:
+  ```bash
+  python3 -m venv .venv
+  .venv/bin/pip install -r requirements.txt -r requirements-extra.txt
+  .venv/bin/python -m playwright install chromium
+  cp config.ejemplo.yaml config.yaml
+  ```
 
 ## Dejarlo en el móvil
 
@@ -181,6 +197,7 @@ Un móvil siempre enchufado desgasta la batería y puede hincharla. Déjalo vent
 |---|---|
 | Buscar otra cosa | `busquedas` en `config.yaml`: un texto, o la dirección de una búsqueda con filtros |
 | Dar menos corazones, o ninguno | `favoritos_dia` en `config.yaml` (100 al día; `0` los apaga) |
+| Cambiar el descanso entre rondas | `minutos_entre_rondas` en `config.yaml`: `[mínimo, máximo]` en minutos |
 | Ir más despacio o visitar menos | `ritmo`, `minutos_entre` y `cadencia` en `config.yaml` |
 | No recoger un dato | `campos: {ciudad: null}` dentro del mercado, en `config.yaml` |
 | Recoger un dato más, o corregir uno | `campos` en `mercados/NOMBRE.yaml` |
@@ -190,12 +207,13 @@ Un móvil siempre enchufado desgasta la batería y puede hincharla. Déjalo vent
 Los cambios en `config.yaml` valen desde la siguiente ronda, sin reiniciar.
 
 **Avisos en Telegram (opcional).** Pon el `TELEGRAM_BOT_TOKEN` de tu bot en el archivo `.env` (si no existe,
-copia `.env.example`), ejecuta `.venv\Scripts\python TelegramBot/bot.py`, envíale `/start` y copia el número que responde en
+copia `.env.example`), ejecuta `.venv/bin/python TelegramBot/bot.py`, envíale `/start` y copia el número que responde en
 `TELEGRAM_CHAT_ID`. Te avisará de cada anuncio nuevo.
 
 ## Límites que respeta
 
 - Lee solo lo que se ve en pantalla. No usa las API internas ni datos ocultos en la página.
+- Descansa entre 30 minutos y 2 horas y cuarto entre rondas, al azar.
 - Espera entre 15 y 20 segundos entre páginas y no pasa de 700 al día por mercado.
 - Si un mercado lo rechaza o muestra un captcha, para 24 horas. No intenta esquivarlo.
 - No guarda datos del vendedor, y tapa los teléfonos y correos escritos en el texto.
@@ -223,7 +241,7 @@ Python, Playwright con Chromium y SQLite. No necesita Docker ni un servidor.
 | `ojeador/` | El programa: rondas, lectura, base de datos y extracción |
 | `mercados/` | Cómo se lee cada web |
 | `api.py`, `database.py`, `TelegramBot/` | Panel y bot |
-| `despliegue/` | Instalación en el móvil y servicios para Debian |
+| `despliegue/` | Instalación en el móvil y servicios para Kali y Debian |
 | `docs/` | Imágenes de esta página y el programa que las genera |
 | `datos/` | Lo que se recoge. Solo existe en tu equipo |
 
@@ -242,9 +260,6 @@ Python, Playwright con Chromium y SQLite. No necesita Docker ni un servidor.
 **Extracción.** Por defecto usa reglas gratuitas, que no reconocen el modelo y dan por dudoso lo que no lleva
 referencia. Con `metodo: claude` en `config.yaml` y una `ANTHROPIC_API_KEY` en `.env`, lee los textos una IA,
 con coste por anuncio.
-
-**En un Debian 12 o posterior**, `sudo ./instalar.sh` prepara todo y
-`sudo systemctl enable --now ojeador` lo deja encendido.
 
 **Pruebas:** `pip install -r requirements-dev.txt` y `python -m pytest`. Para rehacer las imágenes,
 `python docs/generar_imagenes.py`.

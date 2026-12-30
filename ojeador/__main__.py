@@ -3,10 +3,11 @@
 import argparse
 import json
 import logging
+import random
 import sqlite3
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import bd, config, navegador, ronda
@@ -87,13 +88,14 @@ def servicio(ruta_config) -> None:
     """Rondas sin parar. Sirve igual en un servidor, un ordenador o un móvil."""
     while True:
         cfg = config.leer(ruta_config)  # los cambios en config.yaml valen desde la ronda siguiente
-        inicio = time.monotonic()
         try:
             with bd.conectar() as conn:
                 ronda.completa(conn, cfg)
         except Exception:
             log.exception("Ronda fallida; se reintenta en la siguiente")
-        time.sleep(max(60, cfg.minutos_entre_rondas * 60 - (time.monotonic() - inicio)))
+        espera = random.uniform(*cfg.minutos_entre_rondas)  # desde que acaba la ronda
+        log.info("Próxima ronda a las %s", f"{datetime.now() + timedelta(minutes=espera):%H:%M}")
+        time.sleep(espera * 60)
 
 
 def main() -> int:

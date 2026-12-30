@@ -95,7 +95,7 @@ class Extraccion:
 class Config:
     mercados: dict[str, Mercado]
     extraccion: Extraccion
-    minutos_entre_rondas: float = 60
+    minutos_entre_rondas: tuple[float, float] = (30, 135)  # se sortea entre los dos
 
 
 def _unir(base: dict, encima: dict) -> dict:
@@ -124,6 +124,17 @@ def mercado(nombre: str, ajustes: dict | None = None) -> Mercado:
     return _crear(Mercado, {**datos, "nombre": nombre}, nombre)
 
 
+def _franja(v) -> tuple[float, float]:
+    """[mínimo, máximo], o un solo número para una espera fija."""
+    try:
+        minimo, maximo = map(float, v if isinstance(v, list) else [v, v])
+    except (TypeError, ValueError):
+        minimo = maximo = 0
+    if not 1 <= minimo <= maximo:
+        raise ErrorConfig("minutos_entre_rondas: pon [mínimo, máximo] en minutos, por ejemplo [30, 135]")
+    return minimo, maximo
+
+
 def leer(ruta: str | Path | None = None) -> Config:
     ruta = Path(ruta or os.getenv("OJEADOR_CONFIG") or RAIZ / "config.yaml")
     if not ruta.exists():
@@ -132,7 +143,7 @@ def leer(ruta: str | Path | None = None) -> Config:
     return Config(
         mercados={n: mercado(n, m) for n, m in (datos.get("mercados") or {}).items()},
         extraccion=_crear(Extraccion, datos.get("extraccion") or {}, "extraccion"),
-        minutos_entre_rondas=float(datos.get("minutos_entre_rondas", 60)),
+        minutos_entre_rondas=_franja(datos.get("minutos_entre_rondas", [30, 135])),
     )
 
 
