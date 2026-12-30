@@ -40,7 +40,9 @@ CREATE TABLE IF NOT EXISTS observaciones (
     datos       TEXT NOT NULL,  -- JSON; los textos y fotos, solo cuando cambian
     precio      REAL GENERATED ALWAYS AS (json_extract(datos, '$.precio')),
     estado      TEXT GENERATED ALWAYS AS (json_extract(datos, '$.estado')),
-    favoritos   INTEGER GENERATED ALWAYS AS (json_extract(datos, '$.favoritos'))
+    -- Sin contar nuestro corazón.
+    favoritos   INTEGER GENERATED ALWAYS AS (max(0, json_extract(datos, '$.favoritos')
+                    - COALESCE(json_extract(datos, '$.favorito_mio'), 0)))
 );
 CREATE INDEX IF NOT EXISTS idx_observaciones ON observaciones (anuncio_id, momento);
 
@@ -56,9 +58,17 @@ CREATE TABLE IF NOT EXISTS avisos (
     visto       TEXT NOT NULL,
     fecha       TEXT NOT NULL,  -- cuándo ocurrió, según el aviso
     tipo        TEXT NOT NULL,
-    texto       TEXT NOT NULL
+    texto       TEXT NOT NULL,
+    precio      REAL            -- el que cite el aviso: rebaja u oferta del vendedor
 );
 CREATE INDEX IF NOT EXISTS idx_avisos ON avisos (anuncio_id, fecha);
+
+-- Corazones que ha dado el programa. Cada anuncio se intenta una sola vez.
+CREATE TABLE IF NOT EXISTS corazones (
+    anuncio_id  INTEGER PRIMARY KEY REFERENCES anuncios(id),
+    momento     TEXT NOT NULL,
+    confirmado  INTEGER NOT NULL  -- si la página mostró después el corazón marcado
+);
 
 -- Lo que la extracción leyó en cada versión del texto.
 CREATE TABLE IF NOT EXISTS extracciones (
@@ -102,5 +112,8 @@ FROM (
                 SELECT max(fecha) FROM avisos WHERE anuncio_id = a.id AND tipo = 'vendido')
              WHERE t IS NOT NULL) AS vendido,
            (SELECT precio FROM observaciones WHERE anuncio_id = a.id AND precio > 0
-             ORDER BY momento DESC, id DESC LIMIT 1) AS ultimo_precio_pedido
+             ORDER BY momento DESC, id DESC LIMIT 1) AS ultimo_precio_pedido,
+           -- Oferta privada tras nuestro corazón: pista de lo que aceptaba el vendedor.
+           (SELECT min(precio) FROM avisos WHERE anuncio_id = a.id AND tipo = 'oferta_vendedor')
+               AS mejor_oferta_vendedor
     FROM anuncios a WHERE a.estado = 'vendido') v;

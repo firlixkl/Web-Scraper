@@ -21,6 +21,7 @@ def test_los_ajustes_mandan_sobre_la_descripcion():
 
 @pytest.mark.parametrize("ajustes", [
     {"fuentes": ["telepatia"]}, {"inventada": 1}, {"ritmo": {"prisa": 1}},
+    {"favoritos_dia": 5},  # sin sesión
     {"campos": {"x": {"tipo": "texto"}}}, {"campos": {"x": {"selector": "a", "tipo": "raro"}}},
     {"cadencia": [{"hasta_dias": 2, "cada_horas": 1}]}])
 def test_errores_claros(ajustes):

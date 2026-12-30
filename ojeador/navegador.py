@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from .config import Mercado, ruta_bd
-from .ritmo import Bloqueado, Freno
+from .ritmo import Bloqueado, Freno, LimiteAlcanzado
 
 RECHAZO = (401, 403, 429)
 
@@ -215,12 +215,34 @@ class Navegador:
         bloques = pagina.evaluate(JS_ENLACES, [self.m.enlace, tipo == "avisos"])
         return [{**b, "url": urljoin(self.m.web, b["href"])} for b in bloques]
 
-    def ficha(self, url: str) -> dict | None:
+    def _se_ve(self, pagina, selector: str) -> bool:
+        return pagina.locator(selector).filter(visible=True).count() > 0
+
+    def ficha(self, url: str, marcar=lambda leida: False) -> dict | None:
+        """
+        Lee una ficha y, si `marcar` lo aprueba al ver lo leído, le da al corazón.
+        `corazon` queda en None si no se ha pulsado; si no, dice si se ha confirmado.
+        """
         pagina = self._abrir("ficha", url)
         if pagina is None:
             return None
         try:
             selectores = {n: c["selector"] for n, c in self.m.campos.items() if "selector" in c}
-            return pagina.evaluate(JS_FICHA, [self.m.enlace, selectores])
+            leida = pagina.evaluate(JS_FICHA, [self.m.enlace, selectores])
+            f = self.m.favorito
+            leida["favorito_mio"] = bool(f) and self._se_ve(pagina, f["marcado"])
+            leida["corazon"] = None
+            leida["boton_corazon"] = "ya marcado" if leida["favorito_mio"] else (
+                "sin marcar" if f and self._se_ve(pagina, f["boton"]) else None)
+            # Lo ajeno sigue oculto tras leer, así que el botón visible es el de este anuncio.
+            if f and not leida["favorito_mio"] and leida["boton_corazon"] and marcar(leida):
+                try:
+                    self.freno.pedir("favorito")
+                except LimiteAlcanzado:
+                    return leida  # la ficha ya está leída: no se pierde
+                pagina.locator(f["boton"]).filter(visible=True).first.click(timeout=5000)
+                pagina.wait_for_timeout(min(self.espera_ms, 2000))
+                leida["corazon"] = self._se_ve(pagina, f["marcado"])
+            return leida
         finally:
             pagina.close()

@@ -87,6 +87,8 @@ def probar(conn: sqlite3.Connection, m: Mercado) -> None:
             url = leidas[0][0]
             pagina = nav.ficha(url) or {"lineas": [], "selectores": {}}
             print(f"FICHA {url}\n  estado: {lectura.estado(m, pagina['lineas']) or 'NO ENCONTRADO'}")
+            if m.favorito:
+                print(f"  corazón: {pagina.get('boton_corazon') or 'NO ENCONTRADO'} (la prueba no lo pulsa)")
             for nombre, c in m.campos.items():
                 v = lectura.campo(c, pagina["lineas"], pagina["selectores"].get(nombre, []))
                 print(f"  {nombre}: {'NO ENCONTRADO' if v is None else str(v)[:120]}")

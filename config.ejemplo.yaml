@@ -17,6 +17,8 @@ mercados:
     minutos_entre: {avisos: 60, busqueda: 360}
     ritmo: {segundos: 20, max_dia: 700, horas_pausa_si_bloqueo: 24}
     fichas_por_ronda: 25
+    # Corazones automáticos al día, para recibir avisos. Se dan al visitar la ficha. 0 los apaga.
+    favoritos_dia: 100
     # Cada cuánto se revisa un anuncio según los días que lleva visto. Un aviso lo adelanta.
     cadencia:
       - {hasta_dias: 2, cada_horas: 12}
@@ -28,6 +30,7 @@ mercados:
   wallapop:
     <<: *comun
     fuentes: [busqueda, ficha]
+    favoritos_dia: 0            # sin panel de avisos en la web, darlos no aporta nada
     ritmo: {segundos: 15, max_dia: 700, horas_pausa_si_bloqueo: 24}
 
 extraccion:

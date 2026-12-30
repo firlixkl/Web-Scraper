@@ -40,7 +40,14 @@ def test_etiquetas():
 @pytest.mark.parametrize("texto,tipo", [
     ("¡El precio ha bajado! Seiko 5 ahora cuesta 20 €", "bajada_precio"),
     ("Un artículo de tus favoritos se ha rebajado", "bajada_precio"),
+    ("Ana te ha enviado una oferta: Seiko 5 por 60 €", "oferta_vendedor"),
     ("Seiko 5 se ha vendido", "vendido"), ("Novedades de Vinted", "otro")])
 def test_avisos(texto, tipo):
     a = aviso(config.mercado("vinted"), {"lineas": [texto, "hace 2 horas"]}, AHORA)
     assert (a["tipo"], a["texto"], a["fecha"]) == (tipo, texto, "2026-12-30T10:00+00:00")
+
+
+def test_precio_del_aviso():
+    m = config.mercado("vinted")
+    assert aviso(m, {"lineas": ["Ha bajado de precio: de 100,00 € a 80,50 €"]})["precio"] == 80.5
+    assert aviso(m, {"lineas": ["Seiko 5 se ha vendido"]})["precio"] is None

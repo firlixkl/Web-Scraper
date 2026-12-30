@@ -39,6 +39,8 @@ class Mercado:
     fuentes: list[str] = field(default_factory=lambda: ["busqueda", "ficha"])
     busqueda: dict = field(default_factory=dict)
     avisos: dict = field(default_factory=dict)
+    favorito: dict = field(default_factory=dict)
+    favoritos_dia: int = 0
     busquedas: list[str] = field(default_factory=list)
     minutos_entre: dict = field(default_factory=dict)
     ritmo: Ritmo = field(default_factory=Ritmo)
@@ -57,6 +59,8 @@ class Mercado:
             exigir(f in FUENTES, f"no existe la fuente '{f}' (hay {', '.join(FUENTES)})")
         exigir("avisos" not in self.fuentes or self.avisos.get("url"),
                "usa la fuente 'avisos', pero no describe su panel")
+        exigir(not self.favoritos_dia or (self.sesion and {"boton", "marcado"} <= set(self.favorito)),
+               "para dar favoritos hacen falta la sesión y los selectores de `favorito`")
         exigir(set(self.estados) <= {"activo", "reservado", "vendido"}, "hay estados desconocidos")
         exigir(self.cadencia and "hasta_dias" not in self.cadencia[-1],
                "el último tramo de la cadencia no lleva hasta_dias")

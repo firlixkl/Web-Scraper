@@ -26,13 +26,15 @@ def ficha(sitio, boton="<button>Comprar</button>", precio="85,00 €"):
     if sitio == "wallapop":
         detalles = """<p>12 dic 2026</p><button aria-label="7 favoritos"></button>
             <span aria-label="1204 visitas"></span><div class="item-location">Madrid</div>"""
-    return MENU + f"""<main><h1>Seiko 5</h1><s>100,00 €</s><p>{precio}</p>{boton}{detalles}
+    return MENU + f"""<main><h1>Seiko 5</h1>
+        <button aria-label="Añadir a favoritos" aria-pressed="false" data-n="0"
+            onclick="this.setAttribute('aria-pressed', 'true')">♡</button><s>100,00 €</s><p>{precio}</p>{boton}{detalles}
         <div class="item_Description_x">Funciona. Llama al 612345678</div>
         <div class="item-photo carousel"><img src="https://cdn/f.jpg" width=9 height=9></div>
         <img src="https://cdn/cara-del-vendedor.jpg" width=9 height=9>
         <div style="display:none">Vendido</div></main>
         <section><h2>Similares</h2><div><a href="{OTRA[sitio]}" style="display:block;height:9px"></a>
-        <b>5 €</b><span>Vendido</span></div></section>"""
+        <b>5 €</b><span>Vendido</span><button aria-label="favorito" aria-pressed="false">♡</button></div></section>"""
 
 
 def portada(*avisos):

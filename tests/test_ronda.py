@@ -22,7 +22,7 @@ def datos(conn, id="1234567890"):
 def test_buscar_y_visitar(conn, mercado, web, sitio):
     web |= {"/buscar": listado(sitio), URL[sitio]: ficha(sitio), OTRA[sitio]: 404}
     m = mercado(sitio, fuentes=["busqueda", "ficha"], minutos_entre={"busqueda": 60})
-    assert ronda.mercado(conn, m) == {"nuevos": 2, "vistos": 2, "fichas": 1, "retirados": 1, "sin_datos": 0}
+    assert ronda.mercado(conn, m) == {"nuevos": 2, "vistos": 2, "fichas": 1, "retirados": 1, "sin_datos": 0, "corazones": 0}
     d = datos(conn)
     assert (d["titulo"], d["precio"], d["estado"], d["favoritos"], d["visitas"]) == (
         "Seiko 5", 85, "activo", 7, 1204)
@@ -33,7 +33,7 @@ def test_buscar_y_visitar(conn, mercado, web, sitio):
     assert (primera["titulo"], primera["precio"]) == ("Seiko 5", 1085.5)
     assert datos(conn, "9876543210")["titulo"] == "Omega vintage"
     n = len(web["visitas"])
-    assert ronda.mercado(conn, m) == {"fichas": 0, "retirados": 0, "sin_datos": 0}
+    assert ronda.mercado(conn, m) == {"fichas": 0, "retirados": 0, "sin_datos": 0, "corazones": 0}
     assert len(web["visitas"]) == n  # no tocaba nada: ninguna consulta
 
 
@@ -108,3 +108,45 @@ def test_guardar_sesion(conn, mercado, web, monkeypatch):
     m = mercado(web="data:text/html,hola")
     ruta = navegador.iniciar_sesion(m, esperar=lambda _: None)
     assert "cookies" in json.loads(ruta.read_text())
+
+
+def _con_corazones(mercado, con_sesion, **k):
+    m = mercado(sesion=True, fuentes=["busqueda", "ficha"], favoritos_dia=1, cadencia=[{"cada_horas": 0}], **k)
+    con_sesion(m)
+    return m
+
+
+def test_corazon_una_vez_y_con_tope(conn, mercado, web, con_sesion):
+    web |= {"/buscar": listado("vinted"), URL["vinted"]: ficha("vinted"), OTRA["vinted"]: ficha("vinted")}
+    m = _con_corazones(mercado, con_sesion)
+    n = ronda.mercado(conn, m)
+    assert (n["fichas"], n["corazones"]) == (2, 1)  # dos relojes, pero el tope es uno al día
+    assert conn.execute("SELECT confirmado FROM corazones").fetchall()[0][0] == 1
+    m.favoritos_dia = 10
+    assert ronda.mercado(conn, m)["corazones"] == 1  # solo al que faltaba
+    assert ronda.mercado(conn, m)["corazones"] == 0
+    assert datos(conn)["favoritos"] == 7
+
+
+def test_no_da_corazon_a_lo_vendido(conn, mercado, web, con_sesion):
+    web |= {"/buscar": listado("vinted"), URL["vinted"]: ficha("vinted", "<span>Vendido</span>")}
+    assert ronda.mercado(conn, _con_corazones(mercado, con_sesion))["corazones"] == 0
+
+
+def test_corazon_sin_confirmar(conn, mercado, web, con_sesion, caplog):
+    rota = ficha("vinted").replace("this.setAttribute('aria-pressed', 'true')", "")
+    web |= {"/buscar": listado("vinted"), URL["vinted"]: rota}
+    m = _con_corazones(mercado, con_sesion)
+    m.favoritos_dia = 10
+    ronda.mercado(conn, m)
+    ronda.mercado(conn, m)  # no insiste
+    assert [f[0] for f in conn.execute("SELECT confirmado FROM corazones")] == [0]
+    assert "no lo veo marcado" in caplog.text
+
+
+def test_nuestro_corazon_no_cuenta(conn, mercado, web):
+    web |= {"/buscar": listado("vinted"),
+            URL["vinted"]: ficha("vinted").replace('aria-pressed="false" data-n', 'aria-pressed="true" data-n')}
+    ronda.mercado(conn, mercado(fuentes=["busqueda", "ficha"]))
+    f = conn.execute("SELECT favoritos, datos FROM observaciones WHERE fuente='ficha' AND estado='activo'").fetchone()
+    assert f["favoritos"] == 6 and json.loads(f["datos"])["favoritos"] == 7

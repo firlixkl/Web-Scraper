@@ -48,6 +48,11 @@ class Freno:
             "SELECT 1 FROM consultas WHERE plataforma=? AND tipo=? AND momento > ? LIMIT 1",
             (self.m.nombre, tipo, hace(minutes=minutos))).fetchone()
 
+    def hoy(self, tipo: str) -> int:
+        return self.conn.execute(
+            "SELECT count(*) FROM consultas WHERE plataforma=? AND tipo=? AND momento > ?",
+            (self.m.nombre, tipo, hace(hours=24))).fetchone()[0]
+
     def anotar_bloqueo(self) -> None:
         with self.conn:
             self.conn.execute(

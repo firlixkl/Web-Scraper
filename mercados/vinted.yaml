@@ -13,6 +13,7 @@ avisos:                         # el panel de la campana; conserva unos 7 días
   url: https://www.vinted.es/
   clic: '[aria-label*="notificacion" i], [data-testid*="notification" i], a[href*="notifications"]'
   tipos:                        # el primero que coincida; si no, "otro"
+    oferta_vendedor: 'oferta|precio especial'
     bajada_precio: 'baja(do|da)?\b.*precio|precio.*(baj|reduc|rebaj)|rebajad'
     vendido: 'vendid'
     reservado: 'reservad'
@@ -24,6 +25,10 @@ estados:                        # líneas exactas de la ficha, por este orden
   vendido: [Vendido]
   reservado: [Reservado]
   activo: [Comprar, Comprar ahora, Hacer una oferta, Hacer oferta]
+
+favorito:                       # el corazón de la ficha, sin marcar y marcado
+  boton: '[data-testid*="favourite" i][aria-pressed=false], button[aria-label*="favorit" i][aria-pressed=false]'
+  marcado: '[data-testid*="favourite" i][aria-pressed=true], button[aria-label*="favorit" i][aria-pressed=true]'
 
 campos:
   titulo: {selector: h1}

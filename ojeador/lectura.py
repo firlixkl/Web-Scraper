@@ -103,6 +103,8 @@ def ficha(m: Mercado, pagina: dict) -> dict | None:
         return None
     if datos["estado"] == "activo" and datos.get("precio") is None:
         return None
+    if pagina.get("favorito_mio"):
+        datos["favorito_mio"] = 1
     return {k: v for k, v in datos.items() if v is not None}
 
 
@@ -138,4 +140,6 @@ def aviso(m: Mercado, t: dict, ahora: datetime | None = None) -> dict:
             texto.append(quitar_contacto(x))
     texto = " ".join(texto)
     tipo = next((n for n, p in m.avisos.get("tipos", {}).items() if re.search(p, plano(texto))), "otro")
-    return {"tipo": tipo, "texto": texto, "fecha": cuando}
+    precios = [precio(p[1]) for p in _CON_EURO.finditer(texto)]
+    # "de 100 € a 80 €": el nuevo es el menor.
+    return {"tipo": tipo, "texto": texto, "fecha": cuando, "precio": min(precios, default=None)}

@@ -154,8 +154,10 @@ def anotar_aviso(conn: sqlite3.Connection, m: Mercado, id_externo: str, url: str
             """INSERT INTO anuncios (plataforma, id_externo, url, datos, primera_vez, ultima_vez)
                VALUES (?,?,?,'{}',?,?)""",
             (m.nombre, id_externo, url, iso(ahora), iso(ahora))).lastrowid
-        conn.execute("INSERT INTO avisos (anuncio_id, visto, fecha, tipo, texto) VALUES (?,?,?,?,?)",
-                     (anuncio_id, iso(ahora), iso(fecha), aviso["tipo"], aviso["texto"]))
+        conn.execute("""INSERT INTO avisos (anuncio_id, visto, fecha, tipo, texto, precio)
+                        VALUES (?,?,?,?,?,?)""",
+                     (anuncio_id, iso(ahora), iso(fecha), aviso["tipo"], aviso["texto"],
+                      aviso.get("precio")))
         conn.execute("UPDATE anuncios SET urgente=1, proxima_ficha=? WHERE id=?",
                      (iso(ahora), anuncio_id))
     return True
@@ -167,6 +169,24 @@ def fichas_pendientes(conn: sqlite3.Connection, m: Mercado) -> list[sqlite3.Row]
         """SELECT id, id_externo, url FROM anuncios WHERE plataforma=? AND proxima_ficha <= ?
            ORDER BY urgente DESC, ultima_ficha IS NOT NULL, proxima_ficha LIMIT ?""",
         (m.nombre, iso(), m.fichas_por_ronda)).fetchall()
+
+
+def sin_corazon(conn: sqlite3.Connection, anuncio_id: int) -> bool:
+    return not conn.execute("SELECT 1 FROM corazones WHERE anuncio_id=?", (anuncio_id,)).fetchone()
+
+
+def corazones_sin_confirmar(conn: sqlite3.Connection, m: Mercado) -> int:
+    """Los de las últimas 24 horas: señal de que el botón no se reconoce bien."""
+    return conn.execute(
+        """SELECT count(*) FROM corazones c JOIN anuncios a ON a.id=c.anuncio_id
+           WHERE a.plataforma=? AND NOT confirmado AND c.momento > ?""",
+        (m.nombre, hace(hours=24))).fetchone()[0]
+
+
+def anotar_corazon(conn: sqlite3.Connection, anuncio_id: int, confirmado: bool) -> None:
+    with conn:
+        conn.execute("INSERT INTO corazones (anuncio_id, momento, confirmado) VALUES (?,?,?)",
+                     (anuncio_id, iso(), confirmado))
 
 
 def posponer(conn: sqlite3.Connection, m: Mercado, anuncio_id: int) -> None:
