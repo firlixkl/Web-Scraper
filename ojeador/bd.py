@@ -1,6 +1,5 @@
 """Base de datos SQLite: lo último de cada anuncio, su histórico y sus avisos."""
 
-import fcntl
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -8,6 +7,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .config import Mercado, ruta_bd
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 ESQUEMA = Path(__file__).with_name("esquema.sql")
 
@@ -42,10 +47,14 @@ def conectar():
 @contextmanager
 def en_exclusiva(plataforma: str):
     """Impide que dos procesos consulten el mismo mercado a la vez."""
-    with open(ruta_bd().with_name(f"{plataforma}.lock"), "w") as f:
+    # Al cerrar el archivo, o si el proceso muere, el sistema suelta el bloqueo.
+    with open(ruta_bd().with_name(f"{plataforma}.lock"), "a") as f:
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if fcntl:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
             raise RuntimeError(f"Ya hay otro proceso consultando {plataforma}") from None
         yield
 
