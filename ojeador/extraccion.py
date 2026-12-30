@@ -13,14 +13,14 @@ import hashlib
 import logging
 import re
 import sqlite3
-import unicodedata
 from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
 from .bd import iso
-from .config import ConfigExtraccion
+from .config import Extraccion
+from .lectura import plano
 
 log = logging.getLogger(__name__)
 
@@ -58,14 +58,9 @@ MARCAS_ALIAS = {"Bulgari": "Bvlgari", "Heuer": "TAG Heuer", "Grand Seiko": "Gran
                 "G-Shock": "Casio", "Jaeger": "Jaeger-LeCoultre", "Patek": "Patek Philippe"}
 
 
-def _plano(t: str) -> str:
-    t = unicodedata.normalize("NFKD", t.lower())
-    return "".join(c for c in t if not unicodedata.combining(c))
-
-
 # De más larga a más corta, para que "Grand Seiko" gane a "Seiko".
 _BUSCA_MARCA = [
-    (re.compile(rf"(?<!\w){re.escape(_plano(alias))}(?!\w)"), marca)
+    (re.compile(rf"(?<!\w){re.escape(plano(alias))}(?!\w)"), marca)
     for alias, marca in sorted(
         [(m, m) for m in MARCAS] + list(MARCAS_ALIAS.items()), key=lambda p: -len(p[0])
     )
@@ -86,7 +81,7 @@ _ESTADOS = (
 
 
 def por_reglas(titulo: str, descripcion: str | None) -> Ficha:
-    t, todo = _plano(titulo), _plano(f"{titulo}\n{descripcion or ''}")
+    t, todo = plano(titulo), plano(f"{titulo}\n{descripcion or ''}")
 
     def marca_en(texto):
         return next((m for patron, m in _BUSCA_MARCA if patron.search(texto)), None)
@@ -156,7 +151,7 @@ def _hash(titulo: str, descripcion: str | None) -> str:
     return hashlib.sha256(f"{titulo}\n{descripcion or ''}".encode()).hexdigest()
 
 
-def extraer_pendientes(conn: sqlite3.Connection, cfg: ConfigExtraccion, cliente=None) -> dict:
+def extraer_pendientes(conn: sqlite3.Connection, cfg: Extraccion, cliente=None) -> dict:
     """Extrae los anuncios nuevos o con el texto cambiado. Lo ya extraído no se repite."""
     metodo = cfg.modelo if cfg.metodo == "claude" else "reglas"
     if cfg.metodo == "claude" and cliente is None:
@@ -167,13 +162,13 @@ def extraer_pendientes(conn: sqlite3.Connection, cfg: ConfigExtraccion, cliente=
     conn.create_function("hash_texto", 2, _hash, deterministic=True)
     pendientes = conn.execute(
         """SELECT a.id, a.titulo, a.descripcion FROM anuncios a
-           WHERE a.ultima_revision <> ''  -- aún sin visitar la ficha: falta la descripción
+           WHERE a.ultima_ficha IS NOT NULL AND a.titulo IS NOT NULL
              AND NOT EXISTS (
                SELECT 1 FROM extracciones e
                WHERE e.anuncio_id=a.id AND e.metodo=? AND e.version=?
                  AND e.hash_texto=hash_texto(a.titulo, a.descripcion))
            ORDER BY a.id LIMIT ?""",
-        (metodo, VERSION, cfg.max_por_ciclo),
+        (metodo, VERSION, cfg.max_por_ronda),
     ).fetchall()
 
     cuenta = {"extraidos": 0, "dudosos": 0}

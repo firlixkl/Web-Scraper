@@ -1,40 +1,37 @@
 # Copia este archivo a config.yaml y ajústalo.
+# Cada mercado se describe en mercados/NOMBRE.yaml. Lo que pongas aquí tiene preferencia.
+
+minutos_entre_rondas: 60
 
 mercados:
-  # Anuncios inventados, para probar sin salir a internet.
-  ejemplo:
-    activo: true
-    segundos_entre_consultas: 0
-    horas_entre_revisiones: 0
-
-  # Wallapop y Vinted: solo lo visible para cualquier usuario, uso privado y de estudio,
-  # sin vender los datos y a ritmo moderado.
-  # Antes de activar uno, mira que lea bien la web: python -m ojeador probar wallapop
-  wallapop: &web
+  vinted: &comun
     activo: false
-    terminos: [reloj, reloj automático, reloj vintage, reloj cuarzo]
-    # Quita de la lista lo que no quieras recoger.
-    campos: [descripcion, fotos, ciudad, favoritos, visitas]
-    segundos_entre_consultas: 15
-    max_consultas_dia: 700
-    horas_pausa_si_bloqueo: 24
-    # Seguimiento de los anuncios ya conocidos.
-    horas_entre_revisiones: 48
-    max_revisiones_por_ciclo: 150
-    opciones:
-      segundos_de_carga: 6    # súbelo si el servidor tarda en pintar la página
-      # Los filtros de precio sesgan el dataset. Mejor sin ellos.
-      # precio_min: 5
-      # precio_max: 500
-      # Dónde está cada dato en la ficha, si hay que corregirlo (selectores CSS):
-      # selectores: {precio: "", descripcion: "", ciudad: "", favoritos: "", visitas: ""}
+    sesion: true                # con tu cuenta: python -m ojeador sesion vinted
+    fuentes: [avisos, busqueda, ficha]
+    # Texto a buscar, o la dirección de una búsqueda hecha en la web con su categoría y filtros.
+    busquedas:
+      - reloj
+      - reloj automático
+      - reloj vintage
+      # - https://www.vinted.es/catalog?...
+    minutos_entre: {avisos: 60, busqueda: 360}
+    ritmo: {segundos: 20, max_dia: 700, horas_pausa_si_bloqueo: 24}
+    fichas_por_ronda: 25
+    # Cada cuánto se revisa un anuncio según los días que lleva visto. Un aviso lo adelanta.
+    cadencia:
+      - {hasta_dias: 2, cada_horas: 12}
+      - {hasta_dias: 14, cada_horas: 48}
+      - {hasta_dias: 90, cada_horas: 168}
+      - {cada_horas: 720}
+    # Para no recoger un dato: campos: {ciudad: null}
 
-  vinted:
-    <<: *web
-    segundos_entre_consultas: 20
+  wallapop:
+    <<: *comun
+    fuentes: [busqueda, ficha]
+    ritmo: {segundos: 15, max_dia: 700, horas_pausa_si_bloqueo: 24}
 
 extraccion:
   metodo: reglas            # reglas (gratis) o claude (IA, con coste)
   modelo: claude-opus-5-6   # claude-haiku-5-5 cuesta 40 veces menos por token
   confianza_minima: 0.7     # por debajo, el anuncio queda marcado como dudoso
-  max_por_ciclo: 200        # tope de anuncios (y de gasto) por ciclo
+  max_por_ronda: 200        # tope de anuncios (y de gasto) por ronda

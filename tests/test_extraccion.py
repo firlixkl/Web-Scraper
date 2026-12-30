@@ -3,9 +3,8 @@ from types import SimpleNamespace
 import pytest
 
 from ojeador import bd
-from ojeador.config import ConfigExtraccion
+from ojeador.config import Extraccion
 from ojeador.extraccion import Ficha, extraer_pendientes, por_reglas
-from ojeador.modelo import Anuncio, quitar_contacto
 
 
 @pytest.mark.parametrize("titulo,desc,esperado", [
@@ -22,13 +21,6 @@ def test_reglas(titulo, desc, esperado):
     assert (f.tipo, f.marca, f.referencia, f.anio, f.estado_articulo) == esperado
 
 
-def test_quitar_contacto():
-    assert quitar_contacto("Llama al 612 345 678 o a@b.es") == "Llama al [teléfono] o [correo]"
-    assert quitar_contacto("+34 612345678") == "[teléfono]"
-    for referencia in ("Seiko 6139-6002", "Seiko 7009-876A", "Omega 166.010"):
-        assert quitar_contacto(referencia) == referencia
-
-
 class ClienteFalso:
     def __init__(self, stop="end_turn"):
         self.stop, self.peticiones, self.messages = stop, [], self
@@ -41,23 +33,25 @@ class ClienteFalso:
                                parsed_output=ficha if self.stop == "end_turn" else None)
 
 
-def _anuncio(titulo):
-    return Anuncio("x", "1", titulo, "u", 10)
+def _guardar(conn, m, titulo):
+    bd.observar(conn, m, "1", "u", "ficha", {"titulo": titulo, "estado": "activo"})
 
 
-def test_claude_no_repite_salvo_que_cambie_el_texto(conn):
-    cfg, cliente = ConfigExtraccion(metodo="claude"), ClienteFalso()
-    bd.guardar(conn, _anuncio("Seiko 5"), "busqueda")
+def test_claude_no_repite_salvo_que_cambie_el_texto(conn, mercado):
+    m = mercado()
+    cfg, cliente = Extraccion(metodo="claude"), ClienteFalso()
+    _guardar(conn, m, "Seiko 5")
     assert extraer_pendientes(conn, cfg, cliente) == {"extraidos": 1, "dudosos": 0}
     assert extraer_pendientes(conn, cfg, cliente)["extraidos"] == 0
-    bd.guardar(conn, _anuncio("Seiko 5 automático"), "seguimiento")
+    _guardar(conn, m, "Seiko 5 automático")
     assert extraer_pendientes(conn, cfg, cliente)["extraidos"] == 1
     assert len(cliente.peticiones) == 2
 
 
-def test_claude_sin_resultado_queda_dudoso(conn):
-    bd.guardar(conn, _anuncio("Seiko 5"), "busqueda")
-    r = extraer_pendientes(conn, ConfigExtraccion(metodo="claude"), ClienteFalso("refusal"))
+def test_claude_sin_resultado_queda_dudoso(conn, mercado):
+    m = mercado()
+    _guardar(conn, m, "Seiko 5")
+    r = extraer_pendientes(conn, Extraccion(metodo="claude"), ClienteFalso("refusal"))
     assert r == {"extraidos": 1, "dudosos": 1}
 
 

@@ -1,4 +1,4 @@
-"""Base de datos SQLite: ficha de cada anuncio e histórico de capturas."""
+"""Base de datos SQLite: lo último de cada anuncio, su histórico y sus avisos."""
 
 import fcntl
 import json
@@ -7,8 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .config import ConfigMercado, ruta_bd
-from .modelo import DESCONOCIDO, RETIRADO, Anuncio, quitar_contacto
+from .config import Mercado, ruta_bd
 
 ESQUEMA = Path(__file__).with_name("esquema.sql")
 
@@ -68,100 +67,111 @@ def copia_diaria(conn: sqlite3.Connection, conservar: int = 7) -> Path | None:
     return destino
 
 
-def _limpiar(a: Anuncio, campos: list[str] | None) -> Anuncio:
-    """Quita los campos que la configuración no permite guardar."""
-    if campos is not None:
-        for campo in ("descripcion", "ciudad", "favoritos", "visitas"):
-            if campo not in campos:
-                setattr(a, campo, None)
-        if "fotos" not in campos:
-            a.fotos = []
-    a.titulo = quitar_contacto(a.titulo)
-    a.descripcion = quitar_contacto(a.descripcion)
-    return a
+TEXTOS = ("titulo", "descripcion", "fotos")
 
 
-def guardar(
-    conn: sqlite3.Connection,
-    a: Anuncio,
-    origen: str,
-    mercado: ConfigMercado | None = None,
-    momento: datetime | None = None,
-) -> bool:
-    """Añade una captura y actualiza la ficha. Devuelve True si el anuncio es nuevo."""
-    if a.estado == DESCONOCIDO:
-        raise ValueError("Un estado desconocido no se guarda como captura")
-    a = _limpiar(a, mercado.campos if mercado else None)
-    ahora = iso(momento)
-    # Un anuncio nuevo leído en un listado pasa al principio de la cola de revisión.
-    revision = "" if a.parcial else ahora
-    publicado = iso(a.fecha_publicacion) if a.fecha_publicacion else None
+def _proxima(m: Mercado, primera_vez: str, ahora: datetime) -> str:
+    dias = (ahora - datetime.fromisoformat(primera_vez)).total_seconds() / 86400
+    tramo = next(t for t in m.cadencia if dias <= t.get("hasta_dias", float("inf")))
+    return iso(ahora + timedelta(hours=tramo["cada_horas"]))
 
+
+def _buscar(conn, m: Mercado, id_externo: str):
+    return conn.execute("SELECT * FROM anuncios WHERE plataforma=? AND id_externo=?",
+                        (m.nombre, id_externo)).fetchone()
+
+
+def observar(conn: sqlite3.Connection, m: Mercado, id_externo: str, url: str, fuente: str,
+             datos: dict, momento: datetime | None = None, busqueda: str | None = None) -> bool:
+    """Añade lo visto al histórico y actualiza la ficha. True si el anuncio es nuevo."""
+    ahora = momento or datetime.now(timezone.utc)
+    previo = _buscar(conn, m, id_externo)
+    antes = json.loads(previo["datos"]) if previo else {}
+    es_ficha = fuente == "ficha"
+    nuevos = dict(datos)
+    if previo and previo["ultima_ficha"] and not es_ficha:
+        # El título y la foto de un listado pueden venir recortados: manda la ficha.
+        nuevos = {k: v for k, v in nuevos.items() if k not in TEXTOS}
+    # Una fecha relativa pierde precisión con el tiempo ("hace 2 meses"): vale la primera.
+    actual = {**antes, **nuevos}
+    if "fecha_subida" in antes:
+        actual["fecha_subida"] = antes["fecha_subida"]
+    # En la observación, los textos solo se guardan cuando cambian.
+    vistos = {k: v for k, v in nuevos.items() if k not in TEXTOS or antes.get(k) != v}
+
+    primera = previo["primera_vez"] if previo else iso(ahora)
+    seguir = actual.get("estado") in (None, "activo", "reservado")
+    if not seguir:
+        proxima = None
+    elif es_ficha:
+        proxima = _proxima(m, primera, ahora)
+    else:
+        # Lo nuevo se visita cuanto antes. Si el listado trae un cambio, también.
+        cambio = any(k in antes and antes[k] != datos.get(k, antes[k]) for k in ("precio", "estado"))
+        proxima = iso(ahora) if not previo or cambio or not previo["proxima_ficha"] \
+            else previo["proxima_ficha"]
     with conn:
-        previo = conn.execute(
-            "SELECT * FROM anuncios WHERE plataforma=? AND id_externo=?",
-            (a.plataforma, a.id_externo),
-        ).fetchone()
-        if previo is None:
-            anuncio_id = conn.execute(
-                """INSERT INTO anuncios (plataforma, id_externo, url, titulo, descripcion, precio,
-                       moneda, estado, fotos, ciudad, envio, termino_busqueda, fecha_publicacion,
-                       primera_vez, ultima_vez, ultima_revision)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (a.plataforma, a.id_externo, a.url, a.titulo, a.descripcion, a.precio, a.moneda,
-                 a.estado, json.dumps(a.fotos), a.ciudad, a.envio, a.termino_busqueda,
-                 publicado, ahora, ahora, revision),
-            ).lastrowid
-        else:
+        if previo:
             anuncio_id = previo["id"]
-            # Lo que una revisión no trae (None o vacío) no borra lo que ya se sabía.
-            # El título de un listado puede venir recortado: manda el de la ficha.
-            if a.parcial and previo["ultima_revision"]:
-                a.titulo = previo["titulo"]
-                a.fotos = []
             conn.execute(
-                """UPDATE anuncios SET url=?, titulo=?, descripcion=COALESCE(?, descripcion),
-                       precio=COALESCE(?, precio), moneda=?, estado=?, fotos=COALESCE(?, fotos),
-                       ciudad=COALESCE(?, ciudad), envio=COALESCE(?, envio),
-                       fecha_publicacion=COALESCE(fecha_publicacion, ?), ultima_vez=?,
-                       ultima_revision=max(ultima_revision, ?)
-                   WHERE id=?""",
-                (a.url, a.titulo, a.descripcion, a.precio, a.moneda, a.estado,
-                 json.dumps(a.fotos) if a.fotos else None, a.ciudad, a.envio, publicado, ahora,
-                 revision, anuncio_id),
-            )
-        cambia_titulo = previo is None or a.titulo != previo["titulo"]
-        cambia_descripcion = previo is None or a.descripcion != previo["descripcion"]
-        conn.execute(
-            """INSERT INTO capturas (anuncio_id, momento, origen, precio, moneda, estado,
-                   favoritos, visitas, titulo, descripcion) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (anuncio_id, ahora, origen, a.precio, a.moneda, a.estado, a.favoritos, a.visitas,
-             a.titulo if cambia_titulo else None, a.descripcion if cambia_descripcion else None),
-        )
+                """UPDATE anuncios SET url=?, datos=?, ultima_vez=?, proxima_ficha=?,
+                       ultima_ficha=CASE WHEN ? THEN ? ELSE ultima_ficha END,
+                       urgente=CASE WHEN ? THEN 0 ELSE urgente END,
+                       busqueda=COALESCE(busqueda, ?) WHERE id=?""",
+                (url, _json(actual), iso(ahora), proxima, es_ficha, iso(ahora), es_ficha,
+                 busqueda, anuncio_id))
+        else:
+            anuncio_id = conn.execute(
+                """INSERT INTO anuncios (plataforma, id_externo, url, busqueda, datos, primera_vez,
+                       ultima_vez, ultima_ficha, proxima_ficha) VALUES (?,?,?,?,?,?,?,?,?)""",
+                (m.nombre, id_externo, url, busqueda, _json(actual), iso(ahora), iso(ahora),
+                 iso(ahora) if es_ficha else None, proxima)).lastrowid
+        conn.execute("INSERT INTO observaciones (anuncio_id, momento, fuente, datos) VALUES (?,?,?,?)",
+                     (anuncio_id, iso(ahora), fuente, _json(vistos)))
     return previo is None
 
 
-def marcar_retirado(conn: sqlite3.Connection, anuncio_id: int) -> None:
-    ahora = iso()
+def _json(v) -> str:
+    return json.dumps(v, ensure_ascii=False)
+
+
+def anotar_aviso(conn: sqlite3.Connection, m: Mercado, id_externo: str, url: str,
+                 aviso: dict) -> bool:
+    """Guarda un aviso y pone su anuncio el primero de la cola. False si ya estaba."""
+    ahora = datetime.now(timezone.utc)
+    fecha = datetime.fromisoformat(aviso["fecha"]) if aviso["fecha"] else ahora
+    # El panel repite los avisos en cada lectura, y "hace 2 días" no da la hora exacta.
+    margen = timedelta(hours=36) if aviso["fecha"] else timedelta(days=7)
+    previo = _buscar(conn, m, id_externo)
+    if previo and conn.execute(
+        "SELECT 1 FROM avisos WHERE anuncio_id=? AND texto=? AND fecha BETWEEN ? AND ?",
+        (previo["id"], aviso["texto"], iso(fecha - margen), iso(fecha + margen)),
+    ).fetchone():
+        return False
     with conn:
-        conn.execute("UPDATE anuncios SET estado=?, ultima_vez=?, ultima_revision=? WHERE id=?",
-                     (RETIRADO, ahora, ahora, anuncio_id))
-        conn.execute(
-            """INSERT INTO capturas (anuncio_id, momento, origen, precio, moneda, estado)
-               SELECT id, ?, 'seguimiento', precio, moneda, estado FROM anuncios WHERE id=?""",
-            (ahora, anuncio_id))
+        # Un favorito marcado a mano puede no haber salido nunca en las búsquedas.
+        anuncio_id = previo["id"] if previo else conn.execute(
+            """INSERT INTO anuncios (plataforma, id_externo, url, datos, primera_vez, ultima_vez)
+               VALUES (?,?,?,'{}',?,?)""",
+            (m.nombre, id_externo, url, iso(ahora), iso(ahora))).lastrowid
+        conn.execute("INSERT INTO avisos (anuncio_id, visto, fecha, tipo, texto) VALUES (?,?,?,?,?)",
+                     (anuncio_id, iso(ahora), iso(fecha), aviso["tipo"], aviso["texto"]))
+        conn.execute("UPDATE anuncios SET urgente=1, proxima_ficha=? WHERE id=?",
+                     (iso(ahora), anuncio_id))
+    return True
 
 
-def marcar_revisado(conn: sqlite3.Connection, anuncio_id: int) -> None:
-    """Revisión sin conclusión: pasa al final de la cola sin tocar el histórico."""
-    with conn:
-        conn.execute("UPDATE anuncios SET ultima_revision=? WHERE id=?", (iso(), anuncio_id))
-
-
-def pendientes_de_revisar(conn: sqlite3.Connection, m: ConfigMercado) -> list[sqlite3.Row]:
+def fichas_pendientes(conn: sqlite3.Connection, m: Mercado) -> list[sqlite3.Row]:
+    """Primero lo que tiene un aviso, luego lo nunca visitado y luego lo más atrasado."""
     return conn.execute(
-        """SELECT id, id_externo, url FROM anuncios
-           WHERE plataforma=? AND estado IN ('activo','reservado') AND ultima_revision <= ?
-           ORDER BY ultima_revision, id DESC LIMIT ?""",
-        (m.nombre, hace(hours=m.horas_entre_revisiones), m.max_revisiones_por_ciclo),
-    ).fetchall()
+        """SELECT id, id_externo, url FROM anuncios WHERE plataforma=? AND proxima_ficha <= ?
+           ORDER BY urgente DESC, ultima_ficha IS NOT NULL, proxima_ficha LIMIT ?""",
+        (m.nombre, iso(), m.fichas_por_ronda)).fetchall()
+
+
+def posponer(conn: sqlite3.Connection, m: Mercado, anuncio_id: int) -> None:
+    """La visita no aclaró nada: se reintenta cuando toque, sin tocar el histórico."""
+    f = conn.execute("SELECT primera_vez FROM anuncios WHERE id=?", (anuncio_id,)).fetchone()
+    with conn:
+        conn.execute("UPDATE anuncios SET proxima_ficha=?, urgente=0 WHERE id=?",
+                     (_proxima(m, f["primera_vez"], datetime.now(timezone.utc)), anuncio_id))

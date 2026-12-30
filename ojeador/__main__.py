@@ -5,49 +5,48 @@ import json
 import logging
 import sqlite3
 import sys
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import bd, ciclo, config
-from .bd import hace, iso
-from .conectores.web import SITIOS, id_de
+from . import bd, config, navegador, ronda
 from .extraccion import extraer_pendientes
-from .modelo import ACTIVO, RESERVADO, Anuncio
+from .lectura import quitar_contacto
 from .ritmo import Bloqueado, LimiteAlcanzado
 
 log = logging.getLogger("ojeador")
 
 
-def importar_sqlite(conn, ruta: str) -> int:
+def importar(conn, ruta: str) -> int:
     """Trae los anuncios de la base antigua (relojes.db). Repetirlo no duplica nada."""
     vieja = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True)
     vieja.row_factory = sqlite3.Row
-    madrid, n = ZoneInfo("Europe/Madrid"), 0
+    n = 0
 
-    def fecha(t, zona=madrid):
+    def fecha(t, zona="Europe/Madrid"):
         try:
-            return datetime.strptime(t, "%Y-%m-%d %H:%M").replace(tzinfo=zona)
+            return datetime.strptime(t, "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo(zona))
         except (TypeError, ValueError):
             return None
 
-    for f in vieja.execute("SELECT * FROM anuncios"):
-        # Antes se usaba el id interno del mercado; ahora, el que se ve en la dirección.
-        id_externo = (id_de(f["plataforma"], f["url"]) if f["plataforma"] in SITIOS and f["url"]
-                      else f["id_externo"])
-        ya = conn.execute("SELECT 1 FROM anuncios WHERE plataforma=? AND id_externo=?",
-                          (f["plataforma"], id_externo)).fetchone()
-        if ya:
+    for f in vieja.execute("SELECT * FROM anuncios WHERE url IS NOT NULL"):
+        m = config.mercado(f["plataforma"])
+        id_externo = m.id_de(f["url"])
+        if conn.execute("SELECT 1 FROM anuncios WHERE plataforma=? AND id_externo=?",
+                        (m.nombre, id_externo)).fetchone():
             continue
-        a = Anuncio(
-            plataforma=f["plataforma"], id_externo=id_externo, titulo=f["titulo"] or "",
-            url=f["url"] or "", precio=f["precio"], descripcion=f["descripcion"],
-            fotos=json.loads(f["fotos"] or "[]"), ciudad=f["ciudad"], envio=bool(f["envio"]),
+        subida = fecha(f["fecha_publicacion"], "UTC")
+        datos = {
+            "titulo": quitar_contacto(f["titulo"] or ""),
+            "descripcion": quitar_contacto(f["descripcion"] or ""), "precio": f["precio"],
             # La versión antigua llamaba "vendido" a lo que solo estaba reservado.
-            estado=ACTIVO if f["estado"] == "activo" else RESERVADO,
-            termino_busqueda=f["termino_busqueda"],
-            fecha_publicacion=fecha(f["fecha_publicacion"], ZoneInfo("UTC")),
-        )
-        bd.guardar(conn, a, "importacion", momento=fecha(f["fecha_scrapeado"]))
+            "estado": "activo" if f["estado"] == "activo" else "reservado",
+            "ciudad": f["ciudad"], "fotos": json.loads(f["fotos"] or "[]"),
+            "fecha_subida": bd.iso(subida) if subida else None,
+        }
+        bd.observar(conn, m, id_externo, f["url"], "importacion",
+                    {k: v for k, v in datos.items() if v not in (None, "", [])},
+                    momento=fecha(f["fecha_scrapeado"]), busqueda=f["termino_busqueda"])
         primera, favorito = fecha(f["fecha_primera_vez"]), bool(f["favorito"])
         with conn:
             conn.execute(
@@ -55,64 +54,87 @@ def importar_sqlite(conn, ruta: str) -> int:
                        favorito_precio_inicial=CASE WHEN ? THEN precio END,
                        favorito_estado_inicial=CASE WHEN ? THEN estado END
                    WHERE plataforma=? AND id_externo=?""",
-                (iso(primera) if primera else None, favorito, favorito, favorito,
-                 f["plataforma"], id_externo))
+                (bd.iso(primera) if primera else None, favorito, favorito, favorito,
+                 m.nombre, id_externo))
         n += 1
     return n
 
 
-def estado(conn) -> None:
-    print("Anuncios:")
-    for f in conn.execute("SELECT plataforma, estado, count(*) n FROM anuncios GROUP BY 1,2 ORDER BY 1,2"):
-        print(f"  {f['plataforma']:<10} {f['estado']:<10} {f['n']}")
-    f = conn.execute("SELECT count(*) n FROM capturas").fetchone()
-    e = conn.execute("SELECT count(*) n, count(*) FILTER (WHERE dudoso) d FROM extracciones").fetchone()
-    print(f"Capturas: {f['n']}\nExtracciones: {e['n']} ({e['d']} dudosas)\nConsultas en 24 h:")
-    for f in conn.execute("""SELECT plataforma, count(*) n, max(bloqueada) b FROM consultas
-                             WHERE momento > ? GROUP BY 1""", (hace(hours=24),)):
-        print(f"  {f['plataforma']:<10} {f['n']}{'  (bloqueado)' if f['b'] else ''}")
+def estado(conn, cfg: config.Config) -> None:
+    for m in cfg.mercados.values():
+        p = (m.nombre,)
+        por_estado = conn.execute("""SELECT COALESCE(estado, 'sin visitar') e, count(*) n FROM anuncios
+                                     WHERE plataforma=? GROUP BY 1 ORDER BY 2 DESC""", p).fetchall()
+        c = conn.execute("""SELECT count(*) n, max(bloqueada) b FROM consultas
+                            WHERE plataforma=? AND momento > ?""", (*p, bd.hace(hours=24))).fetchone()
+        print(f"{m.nombre}: {', '.join(f'{f[1]} {f[0]}' for f in por_estado) or 'sin anuncios'}")
+        print(f"  consultas en 24 h: {c['n']} de {m.ritmo.max_dia}{' · BLOQUEADO' if c['b'] else ''}")
+        for f in conn.execute("""SELECT v.tipo, count(*) n FROM avisos v JOIN anuncios a
+                                 ON a.id=v.anuncio_id WHERE a.plataforma=? GROUP BY 1""", p):
+            print(f"  avisos de {f['tipo']}: {f['n']}")
+        # Si un campo cae a 0 %, lo normal es que la web haya cambiado.
+        fichas = [json.loads(f["datos"]) for f in conn.execute(
+            "SELECT datos FROM anuncios WHERE plataforma=? AND ultima_ficha > ?",
+            (*p, bd.hace(days=7)))]
+        if fichas:
+            print("  datos en las fichas de 7 días: " + ", ".join(
+                f"{c} {100 * sum(c in d for d in fichas) // len(fichas)} %" for c in m.campos))
+    e = conn.execute("SELECT count(*) n, COALESCE(sum(dudoso), 0) d FROM extracciones").fetchone()
+    print(f"extracciones: {e['n']} ({e['d']} dudosas)")
+
+
+def servicio(ruta_config) -> None:
+    """Rondas sin parar. Sirve igual en un servidor, un ordenador o un móvil."""
+    while True:
+        cfg = config.leer(ruta_config)  # los cambios en config.yaml valen desde la ronda siguiente
+        inicio = time.monotonic()
+        try:
+            with bd.conectar() as conn:
+                ronda.completa(conn, cfg)
+        except Exception:
+            log.exception("Ronda fallida; se reintenta en la siguiente")
+        time.sleep(max(60, cfg.minutos_entre_rondas * 60 - (time.monotonic() - inicio)))
 
 
 def main() -> int:
     p = argparse.ArgumentParser(prog="ojeador")
     p.add_argument("--config", help="ruta de config.yaml")
     s = p.add_subparsers(dest="orden", required=True)
-    s.add_parser("ciclo", help="un ciclo completo y termina")
-    for orden, ayuda in (("buscar", "solo buscar anuncios"), ("seguir", "solo revisar los conocidos"),
-                         ("probar", "una consulta de muestra, sin guardar anuncios")):
-        s.add_parser(orden, help=ayuda).add_argument("mercado")
+    s.add_parser("servicio", help="rondas sin parar")
+    s.add_parser("ronda", help="una ronda y termina")
+    s.add_parser("sesion", help="entrar en tu cuenta (abre una ventana)").add_argument("mercado")
+    s.add_parser("probar", help="ver qué se lee, sin guardar anuncios").add_argument("mercado")
     s.add_parser("extraer", help="solo extraer datos de los textos")
     s.add_parser("estado", help="resumen de lo guardado")
     s.add_parser("importar", help="traer la base antigua").add_argument("archivo")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     try:
-        with bd.conectar() as conn:
-            if args.orden == "estado":
-                estado(conn)
-                return 0
-            if args.orden == "importar":
-                print(f"{importar_sqlite(conn, args.archivo)} anuncios importados")
-                return 0
-            cfg = config.leer(args.config)
-            if args.orden in ("buscar", "seguir", "probar"):
-                m = cfg.mercados.get(args.mercado)
-                if m is None or not (m.activo or args.orden == "probar"):
-                    raise config.ErrorConfig(f"{args.mercado} no está activo en config.yaml")
-                if args.orden == "probar":
-                    ciclo.probar(conn, m)
-                    return 0
-                buscar = args.orden == "buscar"
-                print(ciclo.mercado(conn, m, buscar=buscar, seguir=not buscar))
-            elif args.orden == "extraer":
-                print(extraer_pendientes(conn, cfg.extraccion))
-            elif args.orden == "ciclo":
-                ciclo.completo(conn, cfg)
-    except (config.ErrorConfig, LimiteAlcanzado, Bloqueado) as e:
+        cfg = config.leer(args.config)
+        if args.orden in ("sesion", "probar") and args.mercado not in cfg.mercados:
+            raise config.ErrorConfig(f"{args.mercado} no está en config.yaml")
+        if args.orden == "sesion":
+            print("Sesión guardada en", navegador.iniciar_sesion(cfg.mercados[args.mercado]))
+        elif args.orden == "servicio":
+            servicio(args.config)
+        else:
+            with bd.conectar() as conn:
+                if args.orden == "ronda":
+                    ronda.completa(conn, cfg)
+                elif args.orden == "probar":
+                    ronda.probar(conn, cfg.mercados[args.mercado])
+                elif args.orden == "extraer":
+                    print(extraer_pendientes(conn, cfg.extraccion))
+                elif args.orden == "estado":
+                    estado(conn, cfg)
+                elif args.orden == "importar":
+                    print(f"{importar(conn, args.archivo)} anuncios importados")
+    except (config.ErrorConfig, LimiteAlcanzado, Bloqueado, navegador.SesionCaducada) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        return 130
     return 0
 
 

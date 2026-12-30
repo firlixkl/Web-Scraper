@@ -5,6 +5,7 @@ La recogida de datos está en el paquete `ojeador`. Aquí se mantienen los nombr
 columna que ya usaban el panel y el bot.
 """
 
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -15,7 +16,7 @@ _ORDENES = {
     "precio": "precio ASC NULLS LAST",
     "precio_desc": "precio DESC NULLS LAST",
     "fecha_scrapeado": "ultima_vez DESC",
-    "fecha_publicacion": "fecha_publicacion DESC NULLS LAST",
+    "fecha_publicacion": "fecha_subida DESC NULLS LAST",
     "titulo": "titulo ASC",
 }
 
@@ -25,6 +26,7 @@ def _fecha(v):
 
 
 def _fila(f) -> dict:
+    datos = json.loads(f["datos"])
     return {
         "id": f["id"],
         "id_externo": f["id_externo"],
@@ -32,16 +34,16 @@ def _fila(f) -> dict:
         "titulo": f["titulo"],
         "descripcion": f["descripcion"],
         "precio": f["precio"],
-        "fotos": f["fotos"],
+        "fotos": json.dumps(datos.get("fotos", [])),
         "url": f["url"],
         "favorito": f["favorito"],
         "favorito_precio_inicial": f["favorito_precio_inicial"],
         "favorito_estado_inicial": f["favorito_estado_inicial"],
-        "ciudad": f["ciudad"],
-        "envio": int(bool(f["envio"])),
+        "ciudad": datos.get("ciudad"),
+        "envio": int(bool(datos.get("envio"))),
         "estado": f["estado"],
-        "termino_busqueda": f["termino_busqueda"],
-        "fecha_publicacion": _fecha(f["fecha_publicacion"]),
+        "termino_busqueda": f["busqueda"],
+        "fecha_publicacion": _fecha(f["fecha_subida"]),
         "fecha_scrapeado": _fecha(f["ultima_vez"]),
         "fecha_primera_vez": _fecha(f["primera_vez"]),
         "nuevo": int(not f["notificado"]),
@@ -55,7 +57,7 @@ def inicializar() -> None:
 
 def obtener_anuncios(plataforma=None, precio_max=None, precio_min=None, solo_activos=True,
                      favorito=None, orden="precio", limite=200) -> list[dict]:
-    condiciones, params = ["NOT oculto"], []
+    condiciones, params = ["NOT oculto", "titulo IS NOT NULL"], []
     if solo_activos:
         condiciones.append("estado = 'activo'")
     for sql, valor in (("plataforma = ?", plataforma), ("precio >= ?", precio_min),

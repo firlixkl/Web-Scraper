@@ -572,7 +572,7 @@ HTML = r"""<!DOCTYPE html>
       <select id="f-plat">
         <option value="">Todas</option>
         <option value="wallapop">Wallapop</option>
-        <option value="ejemplo">Ejemplo (inventados)</option>
+        <option value="vinted">Vinted</option>
       </select>
     </div>
 

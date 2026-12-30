@@ -1,6 +1,6 @@
 #!/bin/bash
 # Instala el ojeador en Debian. Uso: sudo ./instalar.sh
-# No activa nada: el temporizador se enciende a mano (ver README).
+# No activa nada: el servicio se enciende a mano (ver README).
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -24,8 +24,8 @@ como_usuario .venv/bin/pip install -q -r requirements.txt -r requirements-extra.
 [ -e .env ] || { como_usuario cp .env.example .env; chmod 600 .env; }
 [ -e config.yaml ] || como_usuario cp config.ejemplo.yaml config.yaml
 
-for f in despliegue/*.service despliegue/*.timer; do
+for f in despliegue/*.service; do
     sed -e "s|@USUARIO@|$SUDO_USER|" -e "s|@CARPETA@|$PWD|" "$f" > "/etc/systemd/system/$(basename "$f")"
 done
 systemctl daemon-reload
-echo "Instalado. Sigue con: .venv/bin/python -m ojeador probar wallapop"
+echo "Instalado. Sigue con el README: sesion, probar y activar."
