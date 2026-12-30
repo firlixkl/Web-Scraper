@@ -1,0 +1,42 @@
+# Copia este archivo a config.yaml y ajústalo.
+# Cada mercado se describe en mercados/NOMBRE.yaml. Lo que pongas aquí tiene preferencia.
+
+# Al acabar una ronda se descansa un tiempo al azar entre estos dos, en minutos.
+minutos_entre_rondas: [30, 135]
+
+mercados:
+  vinted: &comun
+    activo: false
+    sesion: true                # con tu cuenta: python -m ojeador sesion vinted
+    fuentes: [avisos, busqueda, ficha]
+    # Texto a buscar, o la dirección de una búsqueda hecha en la web con su categoría y filtros.
+    busquedas:
+      - reloj
+      - reloj automático
+      - reloj vintage
+      # - https://www.vinted.es/catalog?...
+    # Mínimo entre dos lecturas. Los avisos, en cada ronda; las búsquedas, unas 3 o 4 veces al día.
+    minutos_entre: {avisos: 30, busqueda: 360}
+    ritmo: {segundos: 20, max_dia: 700, horas_pausa_si_bloqueo: 24}
+    fichas_por_ronda: 25
+    # Corazones automáticos al día, para recibir avisos. Se dan al visitar la ficha. 0 los apaga.
+    favoritos_dia: 100
+    # Cada cuánto se revisa un anuncio según los días que lleva visto. Un aviso lo adelanta.
+    cadencia:
+      - {hasta_dias: 2, cada_horas: 12}
+      - {hasta_dias: 14, cada_horas: 48}
+      - {hasta_dias: 90, cada_horas: 168}
+      - {cada_horas: 720}
+    # Para no recoger un dato: campos: {ciudad: null}
+
+  wallapop:
+    <<: *comun
+    fuentes: [busqueda, ficha]
+    favoritos_dia: 0            # sin panel de avisos en la web, darlos no aporta nada
+    ritmo: {segundos: 15, max_dia: 700, horas_pausa_si_bloqueo: 24}
+
+extraccion:
+  metodo: reglas            # reglas (gratis) o claude (IA, con coste)
+  modelo: claude-opus-5-6   # claude-haiku-5-5 cuesta 40 veces menos por token
+  confianza_minima: 0.7     # por debajo, el anuncio queda marcado como dudoso
+  max_por_ronda: 200        # tope de anuncios (y de gasto) por ronda

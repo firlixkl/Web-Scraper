@@ -1,0 +1,28 @@
+# Cómo se lee Wallapop. Ver vinted.yaml para la explicación de cada parte.
+web: https://es.wallapop.com
+enlace: /item/
+id: '-(\d{6,})$'
+
+busqueda:
+  url: https://es.wallapop.com/app/search?keywords={texto}&order_by=newest
+
+# Sin apartado `avisos`: la app avisa de bajadas y ventas de los favoritos, pero no consta
+# que la web tenga un panel. Si lo tiene, basta con describirlo aquí como en vinted.yaml.
+
+sesion_iniciada: 'a[href*="/app/chat"], a[href*="/app/you"]'
+
+estados:
+  vendido: [Vendido]
+  reservado: [Reservado]
+  activo: [Comprar, Chat, Hacer oferta]
+
+campos:
+  titulo: {selector: h1}
+  precio: {patron: '^(\d[\d.,]*)\s*€', tipo: precio}
+  descripcion: {selector: '[class*="description" i]', elegir: largo}
+  fecha_subida: {patron: '^(?:Publicado |Editado )?(\d{1,2}[ -/]\w{3,}[ -/]\d{4}|hace .+)$', tipo: fecha}
+  favoritos: {selector: '[aria-label*="favorit" i]', tipo: entero}
+  visitas: {selector: '[aria-label*="visita" i], [aria-label*="views" i]', tipo: entero}
+  ciudad: {selector: '[class*="location" i]'}
+  estado_anuncio: {etiqueta: [Estado]}
+  fotos: {selector: '[class*="carousel" i] img, [class*="slider" i] img', tipo: imagenes}

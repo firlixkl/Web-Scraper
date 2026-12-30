@@ -15,3 +15,13 @@ config.json
 # Caché de Python
 __pycache__/
 *.pyc
+
+# Configuración local y copias de seguridad
+config.yaml
+datos/
+
+# Datos recogidos: uso privado, nunca en el repositorio (es público)
+datasets/
+*.csv
+*.parquet
+*.dump

@@ -1,0 +1,14 @@
+[Unit]
+Description=Ojeador: bot de Telegram
+
+[Service]
+User=@USUARIO@
+WorkingDirectory=@CARPETA@
+ExecStart=@CARPETA@/.venv/bin/python TelegramBot/bot.py
+Restart=on-failure
+Nice=10
+MemoryMax=200M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

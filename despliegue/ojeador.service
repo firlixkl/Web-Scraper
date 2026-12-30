@@ -1,0 +1,21 @@
+[Unit]
+Description=Ojeador: recogida de anuncios
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=@USUARIO@
+WorkingDirectory=@CARPETA@
+ExecStart=@CARPETA@/.venv/bin/python -m ojeador servicio
+Restart=on-failure
+RestartSec=5min
+# Que lo demás que haga el equipo tenga siempre prioridad.
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=60%
+MemoryMax=800M
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

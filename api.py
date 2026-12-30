@@ -4,6 +4,7 @@ Ejecuta: python api.py
 Luego abre: http://localhost:8000
 """
 import json
+import os
 import sys
 from pathlib import Path
 from fastapi import FastAPI, Query
@@ -643,7 +644,7 @@ let anuncioModalId = null;
 let fotosActuales = [];
 let fotoIndex = 0;
 
-const ESTADOS_INACTIVOS = ['vendido', 'reservado', 'eliminado'];
+const ESTADOS_INACTIVOS = ['vendido', 'reservado', 'retirado'];
 
 async function cargar() {
   const pmin = document.getElementById('f-pmin').value;
@@ -992,4 +993,4 @@ if __name__ == "__main__":
     print("  🕐 Dashboard de Relojes")
     print("  Abre en tu navegador: http://localhost:8000")
     print("="*50 + "\n")
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    uvicorn.run(app, host=os.getenv("PANEL_HOST", "127.0.0.1"), port=8000, log_level="warning")

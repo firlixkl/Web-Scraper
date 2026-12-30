@@ -1,208 +1,125 @@
 """
-Módulo 2 — Base de datos SQLite.
-Guarda todos los anuncios encontrados por el scraper.
-Evita duplicados: si un anuncio ya existe, actualiza su precio y estado.
+Consultas del panel web (api.py) y del bot de Telegram sobre la base común.
+
+La recogida de datos está en el paquete `ojeador`. Aquí se mantienen los nombres de
+columna que ya usaban el panel y el bot.
 """
 
-import sqlite3
-import logging
+import json
 from datetime import datetime
-from pathlib import Path
+from zoneinfo import ZoneInfo
 
-log = logging.getLogger(__name__)
+from ojeador import bd
 
-DB_PATH = Path(__file__).parent / "relojes.db"
-
-
-def conectar() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row  # permite acceder por nombre de columna
-   
-    return conn
-
-
-def inicializar():
-    """Crea la tabla si no existe. Seguro llamarlo siempre al arrancar."""
-    with conectar() as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS anuncios (
-                id                INTEGER PRIMARY KEY AUTOINCREMENT,
-                id_externo        TEXT NOT NULL,
-                plataforma        TEXT NOT NULL,
-                titulo            TEXT,
-                descripcion       TEXT,
-                precio            REAL,
-                fotos             TEXT,      -- JSON string con lista de URLs
-                url               TEXT,
-                favorito          INTEGER NOT NULL DEFAULT 0 CHECK (favorito IN (0,1)),
-                ciudad            TEXT,
-                envio             INTEGER,   -- 1 = sí, 0 = no
-                estado            TEXT,      -- 'activo' o 'vendido'
-                termino_busqueda  TEXT,
-                fecha_publicacion TEXT,
-                fecha_scrapeado   TEXT,
-                fecha_primera_vez TEXT,      -- cuándo lo vimos por primera vez
-                nuevo             INTEGER DEFAULT 1,  -- 1 = no notificado aún por Telegram
-                UNIQUE(id_externo, plataforma)
-            )
-        """)
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_plataforma ON anuncios(plataforma)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_precio ON anuncios(precio)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_estado ON anuncios(estado)")
-        conn.commit()
-    log.info(f"✅ Base de datos lista: {DB_PATH}")
+_MADRID = ZoneInfo("Europe/Madrid")
+_ORDENES = {
+    "precio": "precio ASC NULLS LAST",
+    "precio_desc": "precio DESC NULLS LAST",
+    "fecha_scrapeado": "ultima_vez DESC",
+    "fecha_publicacion": "fecha_subida DESC NULLS LAST",
+    "titulo": "titulo ASC",
+}
 
 
-def guardar_anuncios(anuncios: list[dict]) -> tuple[int, int]:
-    """
-    Guarda una lista de anuncios en la BD.
-    - Si el anuncio es nuevo → lo inserta y lo marca como nuevo (para Telegram)
-    - Si ya existía → actualiza precio, estado y fecha de scrapeado
-    Devuelve (nuevos, actualizados).
-    """
-    nuevos = 0
-    actualizados = 0
-    ahora = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-    with conectar() as conn:
-        for a in anuncios:
-            # Comprobar si ya existe
-            existing = conn.execute(
-                "SELECT id, precio FROM anuncios WHERE id_externo=? AND plataforma=?",
-                (a["id_externo"], a["plataforma"])
-            ).fetchone()
-
-            if existing is None:
-                # Anuncio nuevo → insertar
-                conn.execute("""
-                    INSERT INTO anuncios
-                        (id_externo, plataforma, titulo, descripcion, precio,
-                         fotos, url, ciudad, envio, estado, termino_busqueda,
-                         fecha_publicacion, fecha_scrapeado, fecha_primera_vez, nuevo)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-                """, (
-                    a["id_externo"], a["plataforma"], a["titulo"], a["descripcion"],
-                    a["precio"], a["fotos"], a["url"], a["ciudad"],
-                    1 if a["envio"] else 0, a["estado"], a["termino_busqueda"],
-                    a["fecha_publicacion"], ahora, ahora
-                ))
-                nuevos += 1
-            else:
-                # Ya existe → actualizar precio y estado (puede haber cambiado)
-                conn.execute("""
-                    UPDATE anuncios
-                    SET precio=?, estado=?, fecha_scrapeado=?
-                    WHERE id_externo=? AND plataforma=?
-                """, (a["precio"], a["estado"], ahora, a["id_externo"], a["plataforma"]))
-                actualizados += 1
-
-        conn.commit()
-
-    log.info(f"💾 BD: {nuevos} nuevos, {actualizados} actualizados")
-    return nuevos, actualizados
+def _fecha(v):
+    return datetime.fromisoformat(v).astimezone(_MADRID).strftime("%Y-%m-%d %H:%M") if v else None
 
 
-def obtener_anuncios(
-    plataforma: str = None,
-    precio_max: float = None,
-    precio_min: float = None,
-    solo_activos: bool = True,
-    favorito: int = None,
-    orden: str = "precio",          # 'precio', 'fecha_scrapeado', 'fecha_publicacion'
-    limite: int = 200,
-) -> list[dict]:
-    """
-    Consulta anuncios de la BD con filtros opcionales.
-    Usado por el frontend (Módulo 4).
-    """
-    condiciones = []
-    params = []
+def _fila(f) -> dict:
+    datos = json.loads(f["datos"])
+    return {
+        "id": f["id"],
+        "id_externo": f["id_externo"],
+        "plataforma": f["plataforma"],
+        "titulo": f["titulo"],
+        "descripcion": f["descripcion"],
+        "precio": f["precio"],
+        "fotos": json.dumps(datos.get("fotos", [])),
+        "url": f["url"],
+        "favorito": f["favorito"],
+        "favorito_precio_inicial": f["favorito_precio_inicial"],
+        "favorito_estado_inicial": f["favorito_estado_inicial"],
+        "ciudad": datos.get("ciudad"),
+        "envio": int(bool(datos.get("envio"))),
+        "estado": f["estado"],
+        "termino_busqueda": f["busqueda"],
+        "fecha_publicacion": _fecha(f["fecha_subida"]),
+        "fecha_scrapeado": _fecha(f["ultima_vez"]),
+        "fecha_primera_vez": _fecha(f["primera_vez"]),
+        "nuevo": int(not f["notificado"]),
+    }
 
+
+def inicializar() -> None:
+    with bd.conectar():
+        pass
+
+
+def obtener_anuncios(plataforma=None, precio_max=None, precio_min=None, solo_activos=True,
+                     favorito=None, orden="precio", limite=200) -> list[dict]:
+    condiciones, params = ["NOT oculto", "titulo IS NOT NULL"], []
     if solo_activos:
         condiciones.append("estado = 'activo'")
-    if plataforma:
-        condiciones.append("plataforma = ?")
-        params.append(plataforma)
-    if precio_min is not None:
-        condiciones.append("precio >= ?")
-        params.append(precio_min)
-    if precio_max is not None:
-        condiciones.append("precio <= ?")
-        params.append(precio_max)
+    for sql, valor in (("plataforma = ?", plataforma), ("precio >= ?", precio_min),
+                       ("precio <= ?", precio_max)):
+        if valor is not None:
+            condiciones.append(sql)
+            params.append(valor)
     if favorito in (0, 1):
         condiciones.append("favorito = ?")
         params.append(favorito)
-
-    where = f"WHERE {' AND '.join(condiciones)}" if condiciones else ""
-
-    ordenes_validos = {"precio", "fecha_scrapeado", "fecha_publicacion", "titulo"}
-    col_orden = orden if orden in ordenes_validos else "precio"
-
-    sql = f"""
-        SELECT * FROM anuncios
-        {where}
-        ORDER BY {col_orden} ASC
-        LIMIT ?
-    """
-    params.append(limite)
-
-    with conectar() as conn:
-        rows = conn.execute(sql, params).fetchall()
-        return [dict(row) for row in rows]
+    sql = (f"SELECT * FROM anuncios WHERE {' AND '.join(condiciones)} "
+           f"ORDER BY {_ORDENES.get(orden, _ORDENES['precio'])}, id LIMIT ?")
+    with bd.conectar() as conn:
+        return [_fila(f) for f in conn.execute(sql, (*params, limite))]
 
 
-def obtener_no_notificados() -> list[dict]:
-    """Devuelve anuncios nuevos que aún no se han notificado por Telegram."""
-    with conectar() as conn:
-        rows = conn.execute(
-            "SELECT * FROM anuncios WHERE nuevo = 1 ORDER BY fecha_scrapeado DESC"
-        ).fetchall()
-        return [dict(row) for row in rows]
+def obtener_anuncio(anuncio_id: int) -> dict | None:
+    with bd.conectar() as conn:
+        f = conn.execute("SELECT * FROM anuncios WHERE id=? AND NOT oculto", (anuncio_id,)).fetchone()
+    return _fila(f) if f else None
 
 
-def marcar_notificados(ids: list[int]):
-    """Marca anuncios como ya notificados por Telegram."""
-    if not ids:
-        return
-    with conectar() as conn:
-        conn.executemany(
-            "UPDATE anuncios SET nuevo = 0 WHERE id = ?",
-            [(i,) for i in ids]
-        )
-        conn.commit()
+def obtener_nuevos(limite: int = 20) -> list[dict]:
+    """Anuncios activos que el bot aún no ha enviado."""
+    with bd.conectar() as conn:
+        return [_fila(f) for f in conn.execute(
+            """SELECT * FROM anuncios WHERE NOT notificado AND NOT oculto AND estado='activo'
+               ORDER BY primera_vez, id LIMIT ?""", (limite,))]
+
+
+def marcar_notificado(anuncio_id: int) -> None:
+    with bd.conectar() as conn:
+        conn.execute("UPDATE anuncios SET notificado=1 WHERE id=?", (anuncio_id,))
+
+
+def alternar_favorito(anuncio_id: int) -> bool | None:
+    """Devuelve el nuevo valor, o None si el anuncio no existe."""
+    with bd.conectar() as conn:
+        f = conn.execute(
+            """UPDATE anuncios SET favorito = NOT favorito,
+                   favorito_precio_inicial = CASE WHEN favorito THEN NULL ELSE precio END,
+                   favorito_estado_inicial = CASE WHEN favorito THEN NULL ELSE estado END
+               WHERE id=? AND NOT oculto RETURNING favorito""", (anuncio_id,)).fetchone()
+    return bool(f["favorito"]) if f else None
+
+
+def ocultar_anuncio(anuncio_id: int) -> bool:
+    """Lo quita del panel y del bot. El histórico se conserva para los datasets."""
+    with bd.conectar() as conn:
+        return conn.execute("UPDATE anuncios SET oculto=1 WHERE id=? AND NOT oculto",
+                            (anuncio_id,)).rowcount > 0
 
 
 def estadisticas() -> dict:
-    """Resumen rápido del estado de la BD."""
-    with conectar() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM anuncios").fetchone()[0]
-        activos = conn.execute("SELECT COUNT(*) FROM anuncios WHERE estado='activo'").fetchone()[0]
-        nuevos = conn.execute("SELECT COUNT(*) FROM anuncios WHERE nuevo=1").fetchone()[0]
-        precio_medio = conn.execute("SELECT AVG(precio) FROM anuncios WHERE estado='activo'").fetchone()[0]
-        return {
-            "total": total,
-            "activos": activos,
-            "vendidos": total - activos,
-            "sin_notificar": nuevos,
-            "precio_medio": round(precio_medio or 0, 2),
-        }
-
-def alternar_favorito(id_anuncio: int) -> bool:
-    with conectar() as conn:
-        anuncio = conn.execute(
-            "SELECT favorito FROM anuncios WHERE id = ?",
-            (id_anuncio,)
-        ).fetchone()
-
-        if anuncio is None:
-            return None
-
-        nuevo_valor = 0 if anuncio["favorito"] else 1
-
-        conn.execute(
-            "UPDATE anuncios SET favorito = ? WHERE id = ?",
-            (nuevo_valor, id_anuncio)
-        )
-        conn.commit()
-
-    return bool(nuevo_valor)
+    with bd.conectar() as conn:
+        f = conn.execute(
+            """SELECT count(*) AS total,
+                      count(*) FILTER (WHERE estado='activo') AS activos,
+                      count(*) FILTER (WHERE estado='vendido') AS vendidos,
+                      count(*) FILTER (WHERE favorito) AS favoritos,
+                      count(*) FILTER (WHERE NOT notificado) AS sin_notificar,
+                      round(COALESCE(avg(precio) FILTER (WHERE estado='activo'), 0), 2)
+                          AS precio_medio
+               FROM anuncios WHERE NOT oculto""").fetchone()
+    return dict(f)

@@ -1,0 +1,14 @@
+[Unit]
+Description=Ojeador: panel web en http://localhost:8000
+
+[Service]
+User=@USUARIO@
+WorkingDirectory=@CARPETA@
+ExecStart=@CARPETA@/.venv/bin/python api.py
+Restart=on-failure
+Nice=10
+MemoryMax=200M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

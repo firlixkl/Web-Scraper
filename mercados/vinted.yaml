@@ -1,0 +1,43 @@
+# Cómo se lee Vinted. Si cambia la web se corrige aquí, sin tocar el código.
+# Todo lo de este archivo se puede ajustar también desde config.yaml.
+web: https://www.vinted.es
+enlace: /items/                 # así empieza la dirección de un anuncio
+id: '^(\d{6,})'                 # y así se saca su número
+
+busqueda:
+  url: https://www.vinted.es/catalog?search_text={texto}&order=newest_first
+  titulo_hasta: ', (?:marca|estado|talla):'   # el resto del título de la tarjeta sobra
+  precio: menor                 # enseña dos, sin y con comisión: el del vendedor es el menor
+
+avisos:                         # el panel de la campana; conserva unos 7 días
+  url: https://www.vinted.es/
+  clic: '[aria-label*="notificacion" i], [data-testid*="notification" i], a[href*="notifications"]'
+  tipos:                        # el primero que coincida; si no, "otro"
+    oferta_vendedor: 'oferta|precio especial'
+    bajada_precio: 'baja(do|da)?\b.*precio|precio.*(baj|reduc|rebaj)|rebajad'
+    vendido: 'vendid'
+    reservado: 'reservad'
+
+# Solo se ve con la sesión iniciada. Vacío: no se comprueba.
+sesion_iniciada: '[data-testid*="user-menu" i], a[href*="/inbox"]'
+
+estados:                        # líneas exactas de la ficha, por este orden
+  vendido: [Vendido]
+  reservado: [Reservado]
+  activo: [Comprar, Comprar ahora, Hacer una oferta, Hacer oferta]
+
+favorito:                       # el corazón de la ficha, sin marcar y marcado
+  boton: '[data-testid*="favourite" i][aria-pressed=false], button[aria-label*="favorit" i][aria-pressed=false]'
+  marcado: '[data-testid*="favourite" i][aria-pressed=true], button[aria-label*="favorit" i][aria-pressed=true]'
+
+campos:
+  titulo: {selector: h1}
+  precio: {patron: '^(\d[\d.,]*)\s*€', tipo: precio}
+  descripcion: {selector: '[itemprop=description], [class*="description" i]', elegir: largo}
+  fecha_subida: {etiqueta: [Subido, Añadido, Publicado], tipo: fecha}
+  favoritos: {etiqueta: [Interesados, Favoritos], tipo: entero}
+  visitas: {etiqueta: [Visualizaciones, Vistas], tipo: entero}
+  ciudad: {etiqueta: [Ubicación]}
+  marca_anuncio: {etiqueta: [Marca]}
+  estado_anuncio: {etiqueta: [Estado]}
+  fotos: {selector: '[class*="item-photo" i] img, [data-testid*="item-photo" i] img', tipo: imagenes}
