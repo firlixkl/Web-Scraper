@@ -1,5 +1,6 @@
 import json
 import logging
+from html import escape
 
 from telegram import InputMediaPhoto
 from telegram.constants import ParseMode
@@ -13,11 +14,11 @@ log = logging.getLogger(__name__)
 
 
 def _formatear_caption(anuncio) -> str:
-    titulo = anuncio["titulo"] or "Sin título"
+    titulo = escape(anuncio["titulo"] or "Sin título")
     precio = anuncio["precio"]
     precio_txt = f"{precio:.0f} €" if precio is not None else "Precio no disponible"
     plataforma = anuncio["plataforma"] or ""
-    ciudad = anuncio["ciudad"] or ""
+    ciudad = escape(anuncio["ciudad"] or "")
 
     lineas = [f"<b>{titulo}</b>", f"💰 {precio_txt}"]
     if plataforma:

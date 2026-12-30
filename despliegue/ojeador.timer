@@ -1,0 +1,10 @@
+[Unit]
+Description=Ojeador: un ciclo cada 6 horas
+
+[Timer]
+OnCalendar=*-*-* 02,08,14,20:00:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

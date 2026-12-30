@@ -1,0 +1,17 @@
+[Unit]
+Description=Ojeador: un ciclo de recogida de anuncios
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USUARIO@
+WorkingDirectory=@CARPETA@
+ExecStart=@CARPETA@/.venv/bin/python -m ojeador ciclo
+# Que Nextcloud tenga siempre prioridad.
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=60%
+MemoryMax=800M
+NoNewPrivileges=true
+PrivateTmp=true
